@@ -7,6 +7,7 @@ from app.config import settings
 from app.models import MetricSample, Server
 from app.schemas.metrics import (
     DiskMetric,
+    HardwareInfo,
     HistoryPoint,
     HistoryResponse,
     IngestPayload,
@@ -33,6 +34,18 @@ def _is_online(last_seen: datetime | None) -> bool:
         last_seen = last_seen.replace(tzinfo=timezone.utc)
     age = (_utcnow() - last_seen).total_seconds()
     return age <= settings.offline_timeout_seconds
+
+
+def _hardware_from(server: Server, latest: MetricSample | None) -> HardwareInfo:
+    return HardwareInfo(
+        cpu_model=server.cpu_model,
+        cpu_cores_physical=server.cpu_cores_physical,
+        cpu_cores_logical=server.cpu_cores_logical,
+        cpu_freq_mhz=server.cpu_freq_mhz,
+        os_name=server.os_name,
+        ram_total_bytes=latest.ram_total_bytes if latest else None,
+        disk_total_bytes=latest.disk_total_bytes if latest else None,
+    )
 
 
 def _sample_to_snapshot(sample: MetricSample) -> MetricSnapshot:
@@ -81,6 +94,17 @@ def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
             server.display_name = payload.display_name
         server.last_seen_at = collected_at
 
+    if payload.cpu_model is not None:
+        server.cpu_model = payload.cpu_model
+    if payload.cpu_cores_physical is not None:
+        server.cpu_cores_physical = payload.cpu_cores_physical
+    if payload.cpu_cores_logical is not None:
+        server.cpu_cores_logical = payload.cpu_cores_logical
+    if payload.cpu_freq_mhz is not None:
+        server.cpu_freq_mhz = payload.cpu_freq_mhz
+    if payload.os_name is not None:
+        server.os_name = payload.os_name
+
     disks_payload = [d.model_dump() for d in payload.disks]
     sample = MetricSample(
         server_id=payload.server_id,
@@ -126,6 +150,7 @@ def list_servers(db: Session) -> list[ServerSummary]:
                 display_name=server.display_name,
                 online=_is_online(server.last_seen_at),
                 last_seen_at=server.last_seen_at,
+                hardware=_hardware_from(server, latest),
                 latest=_sample_to_snapshot(latest) if latest else None,
             )
         )
@@ -143,6 +168,7 @@ def get_server(db: Session, server_id: str) -> ServerDetail | None:
         display_name=server.display_name,
         online=_is_online(server.last_seen_at),
         last_seen_at=server.last_seen_at,
+        hardware=_hardware_from(server, latest),
         latest=_sample_to_snapshot(latest) if latest else None,
     )
 

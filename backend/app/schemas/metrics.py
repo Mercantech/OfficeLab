@@ -9,6 +9,16 @@ class DiskMetric(BaseModel):
     total_bytes: int
 
 
+class HardwareInfo(BaseModel):
+    cpu_model: str | None = None
+    cpu_cores_physical: int | None = None
+    cpu_cores_logical: int | None = None
+    cpu_freq_mhz: float | None = None
+    os_name: str | None = None
+    ram_total_bytes: int | None = None
+    disk_total_bytes: int | None = None
+
+
 class IngestPayload(BaseModel):
     server_id: str = Field(min_length=1, max_length=128)
     hostname: str = Field(min_length=1, max_length=255)
@@ -26,6 +36,11 @@ class IngestPayload(BaseModel):
     net_rx_bytes: int = 0
     net_tx_bytes: int = 0
     disks: list[DiskMetric] = Field(default_factory=list)
+    cpu_model: str | None = None
+    cpu_cores_physical: int | None = None
+    cpu_cores_logical: int | None = None
+    cpu_freq_mhz: float | None = None
+    os_name: str | None = None
     extra: dict | None = None
 
 
@@ -53,6 +68,7 @@ class ServerSummary(BaseModel):
     display_name: str | None
     online: bool
     last_seen_at: datetime | None
+    hardware: HardwareInfo | None = None
     latest: MetricSnapshot | None = None
 
 

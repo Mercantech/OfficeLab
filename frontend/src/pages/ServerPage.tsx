@@ -17,7 +17,7 @@ import {
   type ServerSummary,
 } from "../api/client";
 import Meter from "../components/Meter";
-import { formatBytes, formatUptime, serverLabel } from "../utils/format";
+import { formatBytes, formatCpuPower, formatUptime, serverLabel } from "../utils/format";
 
 const POLL_MS = 5000;
 const RANGES = ["1h", "6h", "24h", "7d"] as const;
@@ -67,6 +67,8 @@ export default function ServerPage() {
   }));
 
   const latest = server?.latest;
+  const hw = server?.hardware;
+  const cpuPower = formatCpuPower(hw);
 
   return (
     <section className="page">
@@ -83,6 +85,12 @@ export default function ServerPage() {
                 <h1>{serverLabel(server)}</h1>
               </div>
               <p className="muted mono">{server.id} · {server.hostname}</p>
+              {hw?.cpu_model && <p className="hw-model">{hw.cpu_model}</p>}
+              {(cpuPower || hw?.os_name) && (
+                <p className="hw-meta muted">
+                  {[cpuPower, hw?.os_name].filter(Boolean).join(" · ")}
+                </p>
+              )}
             </div>
             {latest && (
               <p className="uptime-lg">Uptime {formatUptime(latest.uptime_seconds)}</p>
@@ -91,9 +99,32 @@ export default function ServerPage() {
 
           {latest && (
             <div className="detail-meters">
-              <Meter label="CPU" value={latest.cpu_percent} />
-              <Meter label="RAM" value={latest.ram_percent} />
-              <Meter label="Disk" value={latest.disk_percent} />
+              <Meter
+                label="CPU"
+                value={latest.cpu_percent}
+                detail={cpuPower ?? undefined}
+              />
+              <Meter
+                label="RAM"
+                value={latest.ram_percent}
+                detail={`${formatBytes(latest.ram_used_bytes)} / ${formatBytes(latest.ram_total_bytes)}`}
+              />
+              <Meter
+                label="Disk"
+                value={latest.disk_percent}
+                detail={`${formatBytes(latest.disk_used_bytes)} / ${formatBytes(latest.disk_total_bytes)}`}
+              />
+              <div className="stat-block">
+                <span className="muted">Kapacitet</span>
+                <p className="mono">
+                  {[
+                    hw?.ram_total_bytes ? `${formatBytes(hw.ram_total_bytes)} RAM` : null,
+                    hw?.disk_total_bytes ? `${formatBytes(hw.disk_total_bytes)} disk` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </p>
+              </div>
               <div className="stat-block">
                 <span className="muted">Load</span>
                 <p className="mono">

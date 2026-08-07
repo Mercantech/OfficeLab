@@ -4,6 +4,16 @@ export type DiskMetric = {
   total_bytes: number;
 };
 
+export type HardwareInfo = {
+  cpu_model: string | null;
+  cpu_cores_physical: number | null;
+  cpu_cores_logical: number | null;
+  cpu_freq_mhz: number | null;
+  os_name: string | null;
+  ram_total_bytes: number | null;
+  disk_total_bytes: number | null;
+};
+
 export type MetricSnapshot = {
   collected_at: string;
   cpu_percent: number;
@@ -28,6 +38,7 @@ export type ServerSummary = {
   display_name: string | null;
   online: boolean;
   last_seen_at: string | null;
+  hardware: HardwareInfo | null;
   latest: MetricSnapshot | null;
 };
 

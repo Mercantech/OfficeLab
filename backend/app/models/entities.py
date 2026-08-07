@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, BigInteger, String, Text, func
+from sqlalchemy import DateTime, Float, BigInteger, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +13,11 @@ class Server(Base):
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     hostname: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     display_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    cpu_model: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    cpu_cores_physical: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cpu_cores_logical: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cpu_freq_mhz: Mapped[float | None] = mapped_column(Float, nullable=True)
+    os_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

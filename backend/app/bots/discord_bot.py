@@ -60,10 +60,20 @@ def _build_status_embed(servers) -> discord.Embed:
         latest = server.latest
         status = "🟢 online" if server.online else "🔴 offline"
         if latest:
+            hw = server.hardware
+            cpu_bits = []
+            if hw and hw.cpu_cores_logical:
+                cpu_bits.append(f"{hw.cpu_cores_logical} cores")
+            if hw and hw.cpu_freq_mhz:
+                cpu_bits.append(f"{hw.cpu_freq_mhz / 1000:.2f} GHz" if hw.cpu_freq_mhz >= 1000 else f"{hw.cpu_freq_mhz:.0f} MHz")
+            cpu_extra = f" ({', '.join(cpu_bits)})" if cpu_bits else ""
+            model_line = f"{hw.cpu_model}\n" if hw and hw.cpu_model else ""
             body = (
                 f"{status}\n"
-                f"CPU {latest.cpu_percent:.0f}% · RAM {latest.ram_percent:.0f}% · "
-                f"Disk {latest.disk_percent:.0f}%\n"
+                f"{model_line}"
+                f"CPU {latest.cpu_percent:.0f}%{cpu_extra} · "
+                f"RAM {latest.ram_percent:.0f}% ({_fmt_bytes(latest.ram_total_bytes)}) · "
+                f"Disk {latest.disk_percent:.0f}% ({_fmt_bytes(latest.disk_total_bytes)})\n"
                 f"Uptime {_fmt_uptime(latest.uptime_seconds)}"
             )
         else:
@@ -74,6 +84,7 @@ def _build_status_embed(servers) -> discord.Embed:
 
 def _build_server_embed(server) -> discord.Embed:
     latest = server.latest
+    hw = server.hardware
     color = 0x2E7D32 if server.online else 0xC62828
     embed = discord.Embed(
         title=_server_label(server),
@@ -82,9 +93,30 @@ def _build_server_embed(server) -> discord.Embed:
         timestamp=datetime.now(timezone.utc),
     )
     embed.add_field(name="Status", value="online" if server.online else "offline", inline=True)
+    if hw and hw.cpu_model:
+        embed.add_field(name="CPU model", value=hw.cpu_model, inline=False)
+    if hw and (hw.cpu_cores_logical or hw.cpu_freq_mhz):
+        cores = []
+        if hw.cpu_cores_physical and hw.cpu_cores_logical and hw.cpu_cores_physical != hw.cpu_cores_logical:
+            cores.append(f"{hw.cpu_cores_physical}c / {hw.cpu_cores_logical}t")
+        elif hw.cpu_cores_logical:
+            cores.append(f"{hw.cpu_cores_logical} cores")
+        if hw.cpu_freq_mhz:
+            cores.append(
+                f"{hw.cpu_freq_mhz / 1000:.2f} GHz"
+                if hw.cpu_freq_mhz >= 1000
+                else f"{hw.cpu_freq_mhz:.0f} MHz"
+            )
+        embed.add_field(name="Kraft", value=" · ".join(cores), inline=True)
+    if hw and hw.os_name:
+        embed.add_field(name="OS", value=hw.os_name, inline=True)
     if latest:
         embed.add_field(name="CPU", value=f"{latest.cpu_percent:.1f}%", inline=True)
-        embed.add_field(name="RAM", value=f"{latest.ram_percent:.1f}%", inline=True)
+        embed.add_field(
+            name="RAM",
+            value=f"{latest.ram_percent:.1f}% ({_fmt_bytes(latest.ram_used_bytes)} / {_fmt_bytes(latest.ram_total_bytes)})",
+            inline=True,
+        )
         embed.add_field(
             name="Disk",
             value=f"{latest.disk_percent:.1f}% ({_fmt_bytes(latest.disk_used_bytes)} / {_fmt_bytes(latest.disk_total_bytes)})",
