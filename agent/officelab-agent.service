@@ -1,0 +1,15 @@
+[Unit]
+Description=OfficeLab metrics agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/officelab-agent
+EnvironmentFile=/opt/officelab-agent/.env
+ExecStart=/opt/officelab-agent/.venv/bin/python -m agent.main
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

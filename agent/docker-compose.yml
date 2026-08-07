@@ -1,0 +1,16 @@
+services:
+  agent:
+    build: .
+    environment:
+      HUB_URL: ${HUB_URL:-http://host.docker.internal:8000}
+      AGENT_API_KEY: ${AGENT_API_KEY:-change_me_agent_key}
+      SERVER_ID: ${SERVER_ID:-server-1}
+      DISPLAY_NAME: ${DISPLAY_NAME:-}
+      INTERVAL_SECONDS: ${INTERVAL_SECONDS:-15}
+      PROC_ROOT: ${PROC_ROOT:-/host/proc}
+      ROOT_FS: ${ROOT_FS:-/host}
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /:/host:ro
+    restart: unless-stopped
