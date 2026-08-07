@@ -1,4 +1,4 @@
-"""OfficeLab Discord bot — status commands and threshold/offline alerts."""
+"""OfficeLab Discord bot — status commands and alert channel fan-out."""
 
 from __future__ import annotations
 
@@ -10,11 +10,10 @@ import discord
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from discord import app_commands
 from discord.ext import commands
-from sqlalchemy import select
 
 from app.config import settings
 from app.db.session import SessionLocal
-from app.models import AlertState
+from app.services.alerts import list_alerts
 from app.services.metrics import list_servers
 
 logger = logging.getLogger(__name__)
@@ -65,7 +64,11 @@ def _build_status_embed(servers) -> discord.Embed:
             if hw and hw.cpu_cores_logical:
                 cpu_bits.append(f"{hw.cpu_cores_logical} cores")
             if hw and hw.cpu_freq_mhz:
-                cpu_bits.append(f"{hw.cpu_freq_mhz / 1000:.2f} GHz" if hw.cpu_freq_mhz >= 1000 else f"{hw.cpu_freq_mhz:.0f} MHz")
+                cpu_bits.append(
+                    f"{hw.cpu_freq_mhz / 1000:.2f} GHz"
+                    if hw.cpu_freq_mhz >= 1000
+                    else f"{hw.cpu_freq_mhz:.0f} MHz"
+                )
             cpu_extra = f" ({', '.join(cpu_bits)})" if cpu_bits else ""
             model_line = f"{hw.cpu_model}\n" if hw and hw.cpu_model else ""
             body = (
@@ -131,27 +134,6 @@ def _build_server_embed(server) -> discord.Embed:
     return embed
 
 
-def _should_alert(db, server_id: str, kind: str, message: str) -> bool:
-    now = datetime.now(timezone.utc)
-    state = db.scalar(
-        select(AlertState).where(AlertState.server_id == server_id, AlertState.kind == kind)
-    )
-    if state and state.last_alerted_at:
-        last = state.last_alerted_at
-        if last.tzinfo is None:
-            last = last.replace(tzinfo=timezone.utc)
-        age = (now - last).total_seconds()
-        if age < settings.alert_cooldown_seconds:
-            return False
-    if state is None:
-        state = AlertState(server_id=server_id, kind=kind)
-        db.add(state)
-    state.last_alerted_at = now
-    state.last_message = message
-    db.commit()
-    return True
-
-
 async def _send_alert(bot: commands.Bot, message: str) -> None:
     channel_id = settings.discord_alert_channel_id.strip()
     if not channel_id:
@@ -173,6 +155,7 @@ def create_bot() -> commands.Bot:
     bot = commands.Bot(command_prefix="!", intents=intents)
     tree = bot.tree
     scheduler = AsyncIOScheduler()
+    last_alert_id = {"value": 0}
 
     @bot.event
     async def on_ready():
@@ -186,8 +169,16 @@ def create_bot() -> commands.Bot:
                 await tree.sync()
         except Exception:
             logger.exception("Failed to sync slash commands")
+        # Seed last id so we don't spam history on startup
+        db = SessionLocal()
+        try:
+            existing = list_alerts(db, limit=1)
+            if existing:
+                last_alert_id["value"] = existing[0].id
+        finally:
+            db.close()
         if not scheduler.running:
-            scheduler.add_job(check_alerts, "interval", seconds=30, id="alerts", replace_existing=True)
+            scheduler.add_job(fanout_alerts, "interval", seconds=20, id="alert_fanout", replace_existing=True)
             scheduler.start()
 
     @tree.command(name="status", description="Vis status for alle OfficeLab-servere")
@@ -223,34 +214,17 @@ def create_bot() -> commands.Bot:
             return
         await interaction.followup.send(embed=_build_server_embed(match))
 
-    async def check_alerts():
+    async def fanout_alerts():
         db = SessionLocal()
         try:
-            servers = list_servers(db)
-            for server in servers:
-                label = _server_label(server)
-                if not server.online:
-                    msg = f"🔴 **{label}** er offline"
-                    if _should_alert(db, server.id, "offline", msg):
-                        await _send_alert(bot, msg)
-                    continue
-                latest = server.latest
-                if latest is None:
-                    continue
-                checks = [
-                    ("cpu", latest.cpu_percent, settings.alert_cpu_percent, f"CPU {latest.cpu_percent:.0f}%"),
-                    ("ram", latest.ram_percent, settings.alert_ram_percent, f"RAM {latest.ram_percent:.0f}%"),
-                    ("disk", latest.disk_percent, settings.alert_disk_percent, f"Disk {latest.disk_percent:.0f}%"),
-                ]
-                for kind, value, threshold, detail in checks:
-                    if value >= threshold:
-                        msg = f"⚠️ **{label}** {detail} (threshold {threshold:.0f}%)"
-                        if _should_alert(db, server.id, kind, msg):
-                            await _send_alert(bot, msg)
-        except Exception:
-            logger.exception("Alert check failed")
+            events = list_alerts(db, limit=20)
         finally:
             db.close()
+        # oldest first among new
+        new_events = [e for e in reversed(events) if e.id > last_alert_id["value"]]
+        for event in new_events:
+            await _send_alert(bot, event.message)
+            last_alert_id["value"] = max(last_alert_id["value"], event.id)
 
     return bot
 

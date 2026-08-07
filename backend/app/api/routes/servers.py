@@ -3,7 +3,17 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_agent_api_key
 from app.db.session import get_db
-from app.schemas.metrics import HistoryResponse, IngestPayload, ServerDetail, ServerSummary
+from app.schemas.metrics import (
+    AlertEventOut,
+    CompareResponse,
+    HistoryResponse,
+    IngestPayload,
+    ServerDetail,
+    ServerSummary,
+    ServiceCheckLatest,
+)
+from app.services import alerts as alerts_service
+from app.services import checks as checks_service
 from app.services import metrics as metrics_service
 
 router = APIRouter()
@@ -35,10 +45,32 @@ def server_detail(server_id: str, db: Session = Depends(get_db)):
 @router.get("/servers/{server_id}/history", response_model=HistoryResponse)
 def server_history(
     server_id: str,
-    range: str = Query(default="1h", pattern="^(1h|6h|24h|7d)$"),
+    range: str = Query(default="1h", pattern="^(1h|6h|24h|7d|30d)$"),
     db: Session = Depends(get_db),
 ):
     history = metrics_service.get_history(db, server_id, range)
     if history is None:
         raise HTTPException(status_code=404, detail="Server not found")
     return history
+
+
+@router.get("/compare", response_model=CompareResponse)
+def compare(
+    ids: str = Query(..., description="Comma-separated server ids"),
+    range: str = Query(default="24h", pattern="^(1h|6h|24h|7d|30d)$"),
+    db: Session = Depends(get_db),
+):
+    server_ids = [s.strip() for s in ids.split(",") if s.strip()]
+    if not server_ids:
+        raise HTTPException(status_code=400, detail="No server ids provided")
+    return metrics_service.compare_servers(db, server_ids, range)
+
+
+@router.get("/alerts", response_model=list[AlertEventOut])
+def alerts(limit: int = Query(default=50, ge=1, le=500), db: Session = Depends(get_db)):
+    return alerts_service.list_alerts(db, limit=limit)
+
+
+@router.get("/checks", response_model=list[ServiceCheckLatest])
+def checks(db: Session = Depends(get_db)):
+    return checks_service.list_checks(db)

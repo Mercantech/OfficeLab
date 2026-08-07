@@ -9,6 +9,34 @@ class DiskMetric(BaseModel):
     total_bytes: int
 
 
+class ContainerInfo(BaseModel):
+    id: str = ""
+    name: str = ""
+    image: str = ""
+    state: str = ""
+    status: str = ""
+    started_at: str | None = None
+
+
+class TemperatureReading(BaseModel):
+    label: str
+    celsius: float
+
+
+class GpuInfo(BaseModel):
+    name: str
+    util_percent: float | None = None
+    mem_used_mb: float | None = None
+    mem_total_mb: float | None = None
+    temp_c: float | None = None
+
+
+class NetInterface(BaseModel):
+    name: str
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+
+
 class HardwareInfo(BaseModel):
     cpu_model: str | None = None
     cpu_cores_physical: int | None = None
@@ -17,6 +45,12 @@ class HardwareInfo(BaseModel):
     os_name: str | None = None
     ram_total_bytes: int | None = None
     disk_total_bytes: int | None = None
+
+
+class HostExtras(BaseModel):
+    temperatures: list[TemperatureReading] = Field(default_factory=list)
+    gpus: list[GpuInfo] = Field(default_factory=list)
+    net_interfaces: list[NetInterface] = Field(default_factory=list)
 
 
 class IngestPayload(BaseModel):
@@ -41,6 +75,10 @@ class IngestPayload(BaseModel):
     cpu_cores_logical: int | None = None
     cpu_freq_mhz: float | None = None
     os_name: str | None = None
+    containers: list[ContainerInfo] = Field(default_factory=list)
+    temperatures: list[TemperatureReading] = Field(default_factory=list)
+    gpus: list[GpuInfo] = Field(default_factory=list)
+    net_interfaces: list[NetInterface] = Field(default_factory=list)
     extra: dict | None = None
 
 
@@ -69,11 +107,20 @@ class ServerSummary(BaseModel):
     online: bool
     last_seen_at: datetime | None
     hardware: HardwareInfo | None = None
+    containers: list[ContainerInfo] = Field(default_factory=list)
+    host_extras: HostExtras | None = None
+    container_count: int = 0
+    container_running: int = 0
     latest: MetricSnapshot | None = None
 
 
 class ServerDetail(ServerSummary):
     pass
+
+
+class DowntimeInterval(BaseModel):
+    start: datetime
+    end: datetime | None = None
 
 
 class HistoryPoint(BaseModel):
@@ -91,3 +138,36 @@ class HistoryResponse(BaseModel):
     server_id: str
     range: str
     points: list[HistoryPoint]
+    downtime: list[DowntimeInterval] = Field(default_factory=list)
+
+
+class CompareSeries(BaseModel):
+    server_id: str
+    display_name: str | None = None
+    points: list[HistoryPoint]
+
+
+class CompareResponse(BaseModel):
+    range: str
+    series: list[CompareSeries]
+
+
+class AlertEventOut(BaseModel):
+    id: int
+    server_id: str | None
+    kind: str
+    message: str
+    created_at: datetime
+
+
+class ServiceCheckLatest(BaseModel):
+    id: int
+    name: str
+    url: str
+    interval_seconds: int
+    enabled: bool
+    ok: bool | None = None
+    status_code: int | None = None
+    latency_ms: float | None = None
+    error: str | None = None
+    checked_at: datetime | None = None

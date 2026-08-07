@@ -6,14 +6,22 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models import MetricSample, Server
 from app.schemas.metrics import (
+    CompareResponse,
+    CompareSeries,
+    ContainerInfo,
     DiskMetric,
+    DowntimeInterval,
+    GpuInfo,
     HardwareInfo,
     HistoryPoint,
     HistoryResponse,
+    HostExtras,
     IngestPayload,
     MetricSnapshot,
+    NetInterface,
     ServerDetail,
     ServerSummary,
+    TemperatureReading,
 )
 
 
@@ -34,6 +42,25 @@ def _is_online(last_seen: datetime | None) -> bool:
         last_seen = last_seen.replace(tzinfo=timezone.utc)
     age = (_utcnow() - last_seen).total_seconds()
     return age <= settings.offline_timeout_seconds
+
+
+def _parse_containers(raw) -> list[ContainerInfo]:
+    if not isinstance(raw, list):
+        return []
+    out: list[ContainerInfo] = []
+    for item in raw:
+        if isinstance(item, dict):
+            out.append(ContainerInfo(**item))
+    return out
+
+
+def _parse_host_extras(raw) -> HostExtras:
+    if not isinstance(raw, dict):
+        return HostExtras()
+    temps = [TemperatureReading(**t) for t in raw.get("temperatures") or [] if isinstance(t, dict)]
+    gpus = [GpuInfo(**g) for g in raw.get("gpus") or [] if isinstance(g, dict)]
+    ifaces = [NetInterface(**n) for n in raw.get("net_interfaces") or [] if isinstance(n, dict)]
+    return HostExtras(temperatures=temps, gpus=gpus, net_interfaces=ifaces)
 
 
 def _hardware_from(server: Server, latest: MetricSample | None) -> HardwareInfo:
@@ -74,6 +101,24 @@ def _sample_to_snapshot(sample: MetricSample) -> MetricSnapshot:
     )
 
 
+def _to_summary(server: Server, latest: MetricSample | None) -> ServerSummary:
+    containers = _parse_containers(server.containers)
+    running = sum(1 for c in containers if (c.state or "").lower() == "running")
+    return ServerSummary(
+        id=server.id,
+        hostname=server.hostname,
+        display_name=server.display_name,
+        online=_is_online(server.last_seen_at),
+        last_seen_at=server.last_seen_at,
+        hardware=_hardware_from(server, latest),
+        containers=containers,
+        host_extras=_parse_host_extras(server.host_extras),
+        container_count=len(containers),
+        container_running=running,
+        latest=_sample_to_snapshot(latest) if latest else None,
+    )
+
+
 def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
     collected_at = payload.collected_at or _utcnow()
     if collected_at.tzinfo is None:
@@ -105,6 +150,20 @@ def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
     if payload.os_name is not None:
         server.os_name = payload.os_name
 
+    containers_payload = [c.model_dump() for c in payload.containers]
+    host_extras = {
+        "temperatures": [t.model_dump() for t in payload.temperatures],
+        "gpus": [g.model_dump() for g in payload.gpus],
+        "net_interfaces": [n.model_dump() for n in payload.net_interfaces],
+    }
+    server.containers = containers_payload
+    server.host_extras = host_extras
+
+    extra = dict(payload.extra or {})
+    extra.update(host_extras)
+    if containers_payload:
+        extra["containers"] = containers_payload
+
     disks_payload = [d.model_dump() for d in payload.disks]
     sample = MetricSample(
         server_id=payload.server_id,
@@ -121,7 +180,7 @@ def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
         net_rx_bytes=payload.net_rx_bytes,
         net_tx_bytes=payload.net_tx_bytes,
         disks=disks_payload or None,
-        extra=payload.extra,
+        extra=extra or None,
     )
     db.add(sample)
     db.commit()
@@ -140,37 +199,15 @@ def _latest_sample(db: Session, server_id: str) -> MetricSample | None:
 
 def list_servers(db: Session) -> list[ServerSummary]:
     servers = list(db.scalars(select(Server).order_by(Server.id)).all())
-    result: list[ServerSummary] = []
-    for server in servers:
-        latest = _latest_sample(db, server.id)
-        result.append(
-            ServerSummary(
-                id=server.id,
-                hostname=server.hostname,
-                display_name=server.display_name,
-                online=_is_online(server.last_seen_at),
-                last_seen_at=server.last_seen_at,
-                hardware=_hardware_from(server, latest),
-                latest=_sample_to_snapshot(latest) if latest else None,
-            )
-        )
-    return result
+    return [_to_summary(server, _latest_sample(db, server.id)) for server in servers]
 
 
 def get_server(db: Session, server_id: str) -> ServerDetail | None:
     server = db.get(Server, server_id)
     if server is None:
         return None
-    latest = _latest_sample(db, server.id)
-    return ServerDetail(
-        id=server.id,
-        hostname=server.hostname,
-        display_name=server.display_name,
-        online=_is_online(server.last_seen_at),
-        last_seen_at=server.last_seen_at,
-        hardware=_hardware_from(server, latest),
-        latest=_sample_to_snapshot(latest) if latest else None,
-    )
+    summary = _to_summary(server, _latest_sample(db, server.id))
+    return ServerDetail(**summary.model_dump())
 
 
 _RANGE_MAP = {
@@ -178,7 +215,30 @@ _RANGE_MAP = {
     "6h": timedelta(hours=6),
     "24h": timedelta(hours=24),
     "7d": timedelta(days=7),
+    "30d": timedelta(days=30),
 }
+
+
+def _compute_downtime(samples: list[MetricSample], range_end: datetime) -> list[DowntimeInterval]:
+    if not samples:
+        return []
+    gap = settings.offline_timeout_seconds
+    downtime: list[DowntimeInterval] = []
+    prev = samples[0].collected_at
+    if prev.tzinfo is None:
+        prev = prev.replace(tzinfo=timezone.utc)
+    for sample in samples[1:]:
+        ts = sample.collected_at
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        delta = (ts - prev).total_seconds()
+        if delta > gap:
+            downtime.append(DowntimeInterval(start=prev, end=ts))
+        prev = ts
+    # trailing offline if last sample is old
+    if (range_end - prev).total_seconds() > gap:
+        downtime.append(DowntimeInterval(start=prev, end=None))
+    return downtime
 
 
 def get_history(db: Session, server_id: str, range_key: str = "1h") -> HistoryResponse | None:
@@ -187,6 +247,7 @@ def get_history(db: Session, server_id: str, range_key: str = "1h") -> HistoryRe
         return None
     delta = _RANGE_MAP.get(range_key, _RANGE_MAP["1h"])
     since = _utcnow() - delta
+    now = _utcnow()
     samples = list(
         db.scalars(
             select(MetricSample)
@@ -207,7 +268,29 @@ def get_history(db: Session, server_id: str, range_key: str = "1h") -> HistoryRe
         )
         for s in samples
     ]
-    return HistoryResponse(server_id=server_id, range=range_key, points=points)
+    return HistoryResponse(
+        server_id=server_id,
+        range=range_key,
+        points=points,
+        downtime=_compute_downtime(samples, now),
+    )
+
+
+def compare_servers(db: Session, server_ids: list[str], range_key: str = "24h") -> CompareResponse:
+    series: list[CompareSeries] = []
+    for sid in server_ids[:4]:
+        history = get_history(db, sid, range_key)
+        if history is None:
+            continue
+        server = db.get(Server, sid)
+        series.append(
+            CompareSeries(
+                server_id=sid,
+                display_name=server.display_name if server else None,
+                points=history.points,
+            )
+        )
+    return CompareResponse(range=range_key, series=series)
 
 
 def purge_old_metrics(db: Session) -> int:

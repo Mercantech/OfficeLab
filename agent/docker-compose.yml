@@ -9,8 +9,13 @@ services:
       INTERVAL_SECONDS: ${INTERVAL_SECONDS:-15}
       PROC_ROOT: ${PROC_ROOT:-/host/proc}
       ROOT_FS: ${ROOT_FS:-/host}
+      SYS_ROOT: ${SYS_ROOT:-/host/sys}
+      COLLECT_DOCKER: ${COLLECT_DOCKER:-true}
+      DOCKER_SOCK: ${DOCKER_SOCK:-/var/run/docker.sock}
     pid: host
     volumes:
       - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
       - /:/host:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     restart: unless-stopped

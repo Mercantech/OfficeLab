@@ -14,6 +14,31 @@ export type HardwareInfo = {
   disk_total_bytes: number | null;
 };
 
+export type ContainerInfo = {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  started_at: string | null;
+};
+
+export type TemperatureReading = { label: string; celsius: number };
+export type GpuInfo = {
+  name: string;
+  util_percent: number | null;
+  mem_used_mb: number | null;
+  mem_total_mb: number | null;
+  temp_c: number | null;
+};
+export type NetInterface = { name: string; rx_bytes: number; tx_bytes: number };
+
+export type HostExtras = {
+  temperatures: TemperatureReading[];
+  gpus: GpuInfo[];
+  net_interfaces: NetInterface[];
+};
+
 export type MetricSnapshot = {
   collected_at: string;
   cpu_percent: number;
@@ -39,8 +64,14 @@ export type ServerSummary = {
   online: boolean;
   last_seen_at: string | null;
   hardware: HardwareInfo | null;
+  containers: ContainerInfo[];
+  host_extras: HostExtras | null;
+  container_count: number;
+  container_running: number;
   latest: MetricSnapshot | null;
 };
+
+export type DowntimeInterval = { start: string; end: string | null };
 
 export type HistoryPoint = {
   collected_at: string;
@@ -57,6 +88,33 @@ export type HistoryResponse = {
   server_id: string;
   range: string;
   points: HistoryPoint[];
+  downtime: DowntimeInterval[];
+};
+
+export type CompareResponse = {
+  range: string;
+  series: { server_id: string; display_name: string | null; points: HistoryPoint[] }[];
+};
+
+export type AlertEvent = {
+  id: number;
+  server_id: string | null;
+  kind: string;
+  message: string;
+  created_at: string;
+};
+
+export type ServiceCheck = {
+  id: number;
+  name: string;
+  url: string;
+  interval_seconds: number;
+  enabled: boolean;
+  ok: boolean | null;
+  status_code: number | null;
+  latency_ms: number | null;
+  error: string | null;
+  checked_at: string | null;
 };
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
@@ -81,4 +139,18 @@ export function fetchHistory(id: string, range: string) {
   return request<HistoryResponse>(
     `/api/servers/${encodeURIComponent(id)}/history?range=${encodeURIComponent(range)}`,
   );
+}
+
+export function fetchCompare(ids: string[], range: string) {
+  return request<CompareResponse>(
+    `/api/compare?ids=${encodeURIComponent(ids.join(","))}&range=${encodeURIComponent(range)}`,
+  );
+}
+
+export function fetchAlerts(limit = 50) {
+  return request<AlertEvent[]>(`/api/alerts?limit=${limit}`);
+}
+
+export function fetchChecks() {
+  return request<ServiceCheck[]>("/api/checks");
 }

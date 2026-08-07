@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     interval_seconds: int = 15
     proc_root: str = "/proc"
     root_fs: str = "/"
+    collect_docker: bool = True
+    docker_sock: str = "/var/run/docker.sock"
+    sys_root: str = "/sys"
 
 
 settings = Settings()

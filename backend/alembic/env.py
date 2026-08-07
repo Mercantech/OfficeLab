@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, pool
 
 from app.config import settings
 from app.db.session import Base
-from app.models import AlertState, MetricSample, Server  # noqa: F401
+from app.models import AlertEvent, AlertState, MetricSample, Server, ServiceCheck, ServiceCheckResult  # noqa: F401
 
 config = context.config
 

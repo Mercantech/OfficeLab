@@ -17,11 +17,12 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:3001"
     agent_api_key: str = "change_me_agent_key"
     offline_timeout_seconds: int = 45
-    metric_retention_days: int = 7
+    metric_retention_days: int = 30
     alert_cpu_percent: float = 90.0
     alert_ram_percent: float = 90.0
     alert_disk_percent: float = 90.0
     alert_cooldown_seconds: int = 300
+    service_checks: str = ""
     discord_enabled: bool = False
     discord_bot_token: str = ""
     discord_guild_id: str = ""

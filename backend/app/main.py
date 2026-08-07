@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import servers
 from app.config import settings
 from app.db.session import SessionLocal
+from app.services import checks as checks_service
+from app.services.alert_eval import evaluate_alerts
 from app.services.metrics import purge_old_metrics
 
 logger = logging.getLogger(__name__)
@@ -26,10 +28,34 @@ def _run_retention() -> None:
         db.close()
 
 
+def _run_service_checks() -> None:
+    db = SessionLocal()
+    try:
+        ran = checks_service.run_due_checks(db)
+        if ran:
+            logger.info("Ran %s service checks", ran)
+    except Exception:
+        logger.exception("Service checks failed")
+    finally:
+        db.close()
+
+
+def _run_alert_eval() -> None:
+    try:
+        msgs = evaluate_alerts()
+        if msgs:
+            logger.info("Recorded %s alerts", len(msgs))
+    except Exception:
+        logger.exception("Alert evaluation failed")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     scheduler.add_job(_run_retention, "interval", hours=6, id="metric_retention", replace_existing=True)
+    scheduler.add_job(_run_service_checks, "interval", seconds=30, id="service_checks", replace_existing=True)
+    scheduler.add_job(_run_alert_eval, "interval", seconds=30, id="alert_eval", replace_existing=True)
     scheduler.start()
+    _run_service_checks()
     yield
     scheduler.shutdown(wait=False)
 
