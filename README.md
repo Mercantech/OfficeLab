@@ -32,7 +32,7 @@ docker compose up -d --build
 ```bash
 cd agent
 cp .env.example .env
-# HUB_URL=http://<hub-ip>:8000
+# HUB_URL=https://office.mercantec.tech
 # AGENT_API_KEY=<samme som hub>
 # SERVER_ID=server-1   # unik pr. host
 # DISPLAY_NAME=Office 1
@@ -65,9 +65,30 @@ DISCORD_ALERT_CHANNEL_ID=...
 Commands: `/status`, `/server <navn>`  
 Alerts ved offline og CPU/RAM/disk over threshold (default 90%, cooldown 300s).
 
-## Dokploy
+## Dokploy + Traefik
 
-Deploy root `docker-compose.yml` som én app. Deploy `agent/docker-compose.yml` som separat app pr. host (eller manuelt på hver Ubuntu-boks).
+Brug **`docker-compose.dokploy.yml`** (ikke den lokale `docker-compose.yml`).
+
+Routing til `https://office.mercantec.tech`:
+
+1. Cloudflare: `*.mercantec.tech` wildcard CNAME → tunnel  
+2. Tunnel ingress: `*.mercantec.tech` → `http://localhost:80`  
+3. Traefik labels: `Host(\`office.mercantec.tech\`)` → `frontend:80`
+
+I Dokploy Environment:
+
+```env
+APP_DOMAIN=office.mercantec.tech
+CORS_ORIGINS=https://office.mercantec.tech
+AGENT_API_KEY=...
+POSTGRES_PASSWORD=...
+```
+
+Agents sætter `HUB_URL=https://office.mercantec.tech` (ingest går via nginx `/api/` proxy).
+
+Deploy `agent/docker-compose.yml` som separat app pr. host (eller manuelt på hver Ubuntu-boks).
+
+Lokal udvikling: `docker compose up -d --build` (root `docker-compose.yml`).
 
 ## API
 
