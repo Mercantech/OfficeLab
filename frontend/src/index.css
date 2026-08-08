@@ -806,6 +806,295 @@ th {
   }
 }
 
+.cluster-intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.wall-launch {
+  color: var(--accent);
+  font-size: 0.95rem;
+  border: 1px solid rgba(125, 206, 160, 0.35);
+  border-radius: 999px;
+  padding: 0.55rem 0.95rem;
+  background: rgba(125, 206, 160, 0.08);
+}
+
+.wall-launch:hover {
+  background: rgba(125, 206, 160, 0.14);
+}
+
+/* —— Status wall (storskærm) —— */
+.wall {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 1.25rem 1.5rem 2rem;
+  background:
+    radial-gradient(1400px 700px at 8% -20%, rgba(125, 206, 160, 0.18), transparent 55%),
+    radial-gradient(1000px 600px at 100% 0%, rgba(126, 182, 255, 0.1), transparent 50%),
+    linear-gradient(180deg, #0a100d, #0c1410 50%, #0a0f0c);
+}
+
+.wall-warn {
+  background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(229, 115, 115, 0.16), transparent 50%),
+    radial-gradient(1400px 700px at 8% -20%, rgba(125, 206, 160, 0.1), transparent 55%),
+    linear-gradient(180deg, #120c0c, #0c1410 55%, #0a0f0c);
+}
+
+.wall-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.wall-brand h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.04em;
+}
+
+.wall-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.wall-clock .muted {
+  font-size: 0.95rem;
+  text-transform: capitalize;
+}
+
+.wall-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.wall-btn {
+  font-family: var(--font);
+  font-size: 0.9rem;
+  color: var(--text);
+  background: rgba(125, 206, 160, 0.12);
+  border: 1px solid rgba(125, 206, 160, 0.35);
+  border-radius: 999px;
+  padding: 0.55rem 0.95rem;
+  cursor: pointer;
+}
+
+.wall-btn.ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.wall-error {
+  margin-bottom: 1rem;
+}
+
+.wall-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.1rem;
+}
+
+.wall-kpi {
+  padding: 1rem 1.1rem;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(16, 26, 20, 0.85);
+}
+
+.wall-kpi.ok {
+  border-color: rgba(125, 206, 160, 0.45);
+  box-shadow: 0 0 0 1px rgba(125, 206, 160, 0.08), 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+.wall-kpi.bad {
+  border-color: rgba(229, 115, 115, 0.45);
+  animation: wall-pulse 2.2s ease-in-out infinite;
+}
+
+.wall-kpi span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-bottom: 0.35rem;
+}
+
+.wall-kpi strong {
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  letter-spacing: -0.03em;
+}
+
+.wall-updated {
+  font-size: 1.35rem !important;
+}
+
+.wall-strips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.1rem;
+}
+
+.wall-strip {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0.9rem 1rem;
+  background: rgba(16, 26, 20, 0.75);
+}
+
+.wall-strip h2 {
+  margin: 0 0 0.65rem;
+  font-size: 1rem;
+}
+
+.wall-pills .pill {
+  font-size: 0.85rem;
+  padding: 0.35rem 0.7rem;
+}
+
+.wall-alerts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.wall-alerts li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  font-size: 0.95rem;
+}
+
+.wall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.9rem;
+}
+
+.wall-tile {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 1rem 1.1rem 1.15rem;
+  background: linear-gradient(165deg, rgba(28, 46, 34, 0.95), rgba(14, 22, 17, 0.92));
+  min-height: 210px;
+}
+
+.wall-tile.is-offline {
+  border-color: rgba(229, 115, 115, 0.45);
+  animation: wall-pulse 2.4s ease-in-out infinite;
+}
+
+.wall-tile.is-hot {
+  border-color: rgba(240, 198, 116, 0.5);
+}
+
+.wall-tile-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin-bottom: 0.9rem;
+}
+
+.wall-tile-head h2 {
+  margin: 0;
+  font-size: clamp(1.15rem, 1.8vw, 1.45rem);
+}
+
+.wall-tile-head .status-chip {
+  margin-left: auto;
+}
+
+.wall-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.wall-metric {
+  text-align: center;
+  padding: 0.55rem 0.35rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.wall-metric span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-bottom: 0.15rem;
+}
+
+.wall-metric strong {
+  font-size: clamp(1.4rem, 2.2vw, 1.85rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.wall-meta {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.wall-bars {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.wall-bar-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.wall-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.6s ease;
+}
+
+@keyframes wall-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 115, 115, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(229, 115, 115, 0.12);
+  }
+}
+
+@media (max-width: 900px) {
+  .wall-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wall-clock {
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 640px) {
   .app-shell {
     padding: 1rem 0.9rem 2.5rem;
@@ -832,5 +1121,9 @@ th {
 
   .detail-side {
     text-align: left;
+  }
+
+  .wall {
+    padding: 1rem;
   }
 }

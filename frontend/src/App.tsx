@@ -1,11 +1,23 @@
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import AlertsPage from "./pages/AlertsPage";
 import ChecksPage from "./pages/ChecksPage";
 import ComparePage from "./pages/ComparePage";
 import OverviewPage from "./pages/OverviewPage";
 import ServerPage from "./pages/ServerPage";
+import WallPage from "./pages/WallPage";
 
 export default function App() {
+  const { pathname } = useLocation();
+  const isWall = pathname === "/wall";
+
+  if (isWall) {
+    return (
+      <Routes>
+        <Route path="/wall" element={<WallPage />} />
+      </Routes>
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -22,6 +34,7 @@ export default function App() {
           <NavLink to="/checks">Checks</NavLink>
           <NavLink to="/alerts">Alerts</NavLink>
           <NavLink to="/compare">Sammenlign</NavLink>
+          <NavLink to="/wall">Wall</NavLink>
         </nav>
       </header>
       <main className="main">
@@ -31,6 +44,7 @@ export default function App() {
           <Route path="/checks" element={<ChecksPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/compare" element={<ComparePage />} />
+          <Route path="/wall" element={<WallPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

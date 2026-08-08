@@ -1,6 +1,10 @@
+# Production: pulls prebuilt image from GHCR (updated by Watchtower).
+# Local rebuild: AGENT_IMAGE= off and `docker compose up -d --build` still works via build:.
 services:
   agent:
+    image: ${AGENT_IMAGE:-ghcr.io/mercantech/officelab-agent:latest}
     build: .
+    pull_policy: ${AGENT_PULL_POLICY:-always}
     environment:
       HUB_URL: ${HUB_URL:-http://host.docker.internal:8000}
       AGENT_API_KEY: ${AGENT_API_KEY:-change_me_agent_key}
@@ -13,9 +17,29 @@ services:
       COLLECT_DOCKER: ${COLLECT_DOCKER:-true}
       DOCKER_SOCK: ${DOCKER_SOCK:-/var/run/docker.sock}
     pid: host
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+      - com.centurylinklabs.watchtower.scope=officelab-agent
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
+  # Auto-updates agent when a new image is pushed to GHCR (no SSH needed).
+  watchtower:
+    image: containrrr/watchtower:1.7.1
+    profiles: ["autoupdate"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_SCOPE: officelab-agent
+      WATCHTOWER_POLL_INTERVAL: ${WATCHTOWER_POLL_INTERVAL:-300}
+      WATCHTOWER_INCLUDE_RESTARTING: "true"
+      # Kun nødvendigt hvis GHCR-pakken er privat:
+      REPO_USER: ${GHCR_USER:-}
+      REPO_PASS: ${GHCR_TOKEN:-}
     restart: unless-stopped

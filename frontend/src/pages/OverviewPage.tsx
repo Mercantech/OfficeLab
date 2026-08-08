@@ -81,6 +81,9 @@ export default function OverviewPage() {
               : `${online}/${servers.length} online · live hvert ${POLL_MS / 1000}s`}
           </p>
         </div>
+        <Link className="wall-launch" to="/wall">
+          Åbn status wall →
+        </Link>
       </div>
 
       {error && <p className="error">{error}</p>}

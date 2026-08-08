@@ -26,21 +26,39 @@ docker compose up -d --build
 
 ## Agent på hver server
 
+### Anbefalet: image + auto-update (ingen SSH ved opdateringer)
+
+CI pusher `ghcr.io/mercantech/officelab-agent:latest` ved ændringer i `agent/` på `main`.
+
+**Engang-setup pr. host:**
+
+```bash
+# 1) Log ind på GHCR (kun hvis pakken er privat)
+echo YOUR_GHCR_TOKEN | docker login ghcr.io -u YOUR_GITHUB_USER --password-stdin
+
+# 2) Hent compose (eller kopiér agent/-mappen én gang)
+cd /opt/officelab-agent   # eller hvor compose ligger
+cp .env.example .env
+# ret HUB_URL, AGENT_API_KEY, SERVER_ID, DISPLAY_NAME
+# ved privat pakke: GHCR_USER + GHCR_TOKEN i .env
+
+# 3) Start agent + Watchtower
+docker compose --profile autoupdate up -d
+```
+
+Herefter: merge til `main` → GitHub Actions bygger image → Watchtower opdaterer agenten automatisk (~5 min).
+
+Gør pakken **public** under GitHub → Packages → `officelab-agent` (nemmest), eller brug `GHCR_USER`/`GHCR_TOKEN` med `read:packages`.
+
+### Manuel / lokal build
+
 ```bash
 cd agent
 cp .env.example .env
-# HUB_URL=https://office.mercantec.tech
-# AGENT_API_KEY=<samme som hub>
-# SERVER_ID=server-1
-# DISPLAY_NAME=Office 1
-
 docker compose up -d --build
 ```
 
-Agenten monterer `/proc`, `/sys`, `/` (ro) og `/var/run/docker.sock` for host-metrics + containere.  
-GPU (NVIDIA) kræver `nvidia-smi` på hosten.
-
-Valgfri systemd: `sudo ./install-systemd.sh`
+Agenten monterer `/proc`, `/sys`, `/` (ro) og Docker-socket. GPU kræver `nvidia-smi` på hosten. Valgfri systemd: `sudo ./install-systemd.sh`.
 
 ## Features
 
