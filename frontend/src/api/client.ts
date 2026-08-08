@@ -21,6 +21,18 @@ export type ContainerInfo = {
   state: string;
   status: string;
   started_at: string | null;
+  created?: number | null;
+  ports?: string[];
+  cpu_percent?: number | null;
+  mem_used_bytes?: number | null;
+  mem_limit_bytes?: number | null;
+  mem_percent?: number | null;
+  net_rx_bytes?: number | null;
+  net_tx_bytes?: number | null;
+  block_read_bytes?: number | null;
+  block_write_bytes?: number | null;
+  pids?: number | null;
+  restart_count?: number | null;
 };
 
 export type TemperatureReading = { label: string; celsius: number };

@@ -50,7 +50,10 @@ def _parse_containers(raw) -> list[ContainerInfo]:
     out: list[ContainerInfo] = []
     for item in raw:
         if isinstance(item, dict):
-            out.append(ContainerInfo(**item))
+            try:
+                out.append(ContainerInfo.model_validate(item))
+            except Exception:
+                continue
     return out
 
 

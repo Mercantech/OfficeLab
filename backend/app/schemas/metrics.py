@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DiskMetric(BaseModel):
@@ -10,12 +10,26 @@ class DiskMetric(BaseModel):
 
 
 class ContainerInfo(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     id: str = ""
     name: str = ""
     image: str = ""
     state: str = ""
     status: str = ""
     started_at: str | None = None
+    created: int | None = None
+    ports: list[str] = Field(default_factory=list)
+    cpu_percent: float | None = None
+    mem_used_bytes: int | None = None
+    mem_limit_bytes: int | None = None
+    mem_percent: float | None = None
+    net_rx_bytes: int | None = None
+    net_tx_bytes: int | None = None
+    block_read_bytes: int | None = None
+    block_write_bytes: int | None = None
+    pids: int | None = None
+    restart_count: int | None = None
 
 
 class TemperatureReading(BaseModel):

@@ -9,6 +9,7 @@ import {
 } from "../api/client";
 import Meter from "../components/Meter";
 import MetricsChart from "../components/MetricsChart";
+import ContainerTable from "../components/ContainerTable";
 import type { ChartRange } from "../utils/charts";
 import { formatBytes, formatCpuPower, formatUptime, serverLabel } from "../utils/format";
 
@@ -138,37 +139,11 @@ export default function ServerPage() {
           )}
 
           {!!server.containers?.length && (
-            <div className="panel">
-              <h2>Containers ({server.container_running}/{server.container_count})</h2>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Navn</th>
-                      <th>Image</th>
-                      <th>State</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...server.containers]
-                      .sort((a, b) => Number(b.state === "running") - Number(a.state === "running"))
-                      .map((c) => (
-                        <tr key={c.id || c.name}>
-                          <td className="mono">{c.name}</td>
-                          <td className="muted">{c.image}</td>
-                          <td>
-                            <span className={`pill tiny ${c.state === "running" ? "ok" : "unk"}`}>
-                              {c.state || "—"}
-                            </span>
-                          </td>
-                          <td className="muted">{c.status}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <ContainerTable
+              containers={server.containers}
+              running={server.container_running}
+              total={server.container_count}
+            />
           )}
 
           {(!!extras?.temperatures?.length || !!extras?.gpus?.length) && (

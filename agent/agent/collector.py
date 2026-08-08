@@ -306,29 +306,197 @@ def collect_containers() -> list[dict]:
         return []
     try:
         transport = httpx.HTTPTransport(uds=str(sock))
-        with httpx.Client(transport=transport, base_url="http://docker", timeout=5.0) as client:
+        with httpx.Client(transport=transport, base_url="http://docker", timeout=8.0) as client:
             response = client.get("/containers/json", params={"all": "true"})
             response.raise_for_status()
             raw = response.json()
+            containers: list[dict] = []
+            for item in raw:
+                full_id = item.get("Id") or ""
+                short_id = full_id[:12]
+                names = item.get("Names") or []
+                name = names[0].lstrip("/") if names else short_id
+                ports = _format_ports(item.get("Ports") or [])
+                entry: dict = {
+                    "id": short_id,
+                    "name": name,
+                    "image": item.get("Image") or "",
+                    "state": item.get("State") or "",
+                    "status": item.get("Status") or "",
+                    "created": item.get("Created"),
+                    "ports": ports,
+                    "started_at": None,
+                    "restart_count": None,
+                }
+                if (item.get("State") or "").lower() == "running" and full_id:
+                    stats = _fetch_container_stats(client, full_id)
+                    entry.update(stats)
+                    inspect = _fetch_container_inspect(client, full_id)
+                    entry.update(inspect)
+                containers.append(entry)
+            # Heaviest first for UI defaults
+            containers.sort(
+                key=lambda c: (
+                    0 if (c.get("state") or "").lower() == "running" else 1,
+                    -(c.get("cpu_percent") or 0),
+                    -(c.get("mem_used_bytes") or 0),
+                )
+            )
+            return containers
     except Exception:
         logger.debug("Docker collect failed", exc_info=True)
         return []
 
-    containers: list[dict] = []
-    for item in raw:
-        names = item.get("Names") or []
-        name = names[0].lstrip("/") if names else (item.get("Id") or "")[:12]
-        containers.append(
-            {
-                "id": (item.get("Id") or "")[:12],
-                "name": name,
-                "image": item.get("Image") or "",
-                "state": item.get("State") or "",
-                "status": item.get("Status") or "",
-                "started_at": None,
-            }
+
+def _format_ports(ports: list) -> list[str]:
+    out: list[str] = []
+    for p in ports:
+        if not isinstance(p, dict):
+            continue
+        private = p.get("PrivatePort")
+        public = p.get("PublicPort")
+        typ = p.get("Type") or "tcp"
+        ip = p.get("IP") or ""
+        if private and public:
+            host = f"{ip}:" if ip and ip not in ("0.0.0.0", "::") else ""
+            out.append(f"{host}{public}->{private}/{typ}")
+        elif private:
+            out.append(f"{private}/{typ}")
+    return out[:12]
+
+
+def _fetch_container_inspect(client: httpx.Client, full_id: str) -> dict:
+    try:
+        response = client.get(f"/containers/{full_id}/json", timeout=3.0)
+        response.raise_for_status()
+        data = response.json()
+        state = data.get("State") or {}
+        return {
+            "started_at": state.get("StartedAt"),
+            "restart_count": data.get("RestartCount"),
+        }
+    except Exception:
+        return {}
+
+
+def _fetch_container_stats(client: httpx.Client, full_id: str) -> dict:
+    try:
+        response = client.get(
+            f"/containers/{full_id}/stats",
+            params={"stream": "false", "one-shot": "true"},
+            timeout=6.0,
         )
-    return containers
+        response.raise_for_status()
+        stats = response.json()
+        return _parse_docker_stats(stats)
+    except Exception:
+        logger.debug("Docker stats failed for %s", full_id[:12], exc_info=True)
+        return {}
+
+
+def _parse_docker_stats(stats: dict) -> dict:
+    cpu_percent = _cpu_percent_from_stats(stats)
+    mem_used, mem_limit, mem_percent = _mem_from_stats(stats)
+    net_rx, net_tx = _net_from_stats(stats)
+    blk_read, blk_write = _blkio_from_stats(stats)
+    pids = None
+    try:
+        pids = int((stats.get("pids_stats") or {}).get("current") or 0) or None
+    except Exception:
+        pids = None
+    out: dict = {}
+    if cpu_percent is not None:
+        out["cpu_percent"] = round(cpu_percent, 2)
+    if mem_used is not None:
+        out["mem_used_bytes"] = mem_used
+    if mem_limit is not None:
+        out["mem_limit_bytes"] = mem_limit
+    if mem_percent is not None:
+        out["mem_percent"] = round(mem_percent, 2)
+    if net_rx is not None:
+        out["net_rx_bytes"] = net_rx
+    if net_tx is not None:
+        out["net_tx_bytes"] = net_tx
+    if blk_read is not None:
+        out["block_read_bytes"] = blk_read
+    if blk_write is not None:
+        out["block_write_bytes"] = blk_write
+    if pids is not None:
+        out["pids"] = pids
+    return out
+
+
+def _cpu_percent_from_stats(stats: dict) -> float | None:
+    try:
+        cpu = stats.get("cpu_stats") or {}
+        precpu = stats.get("precpu_stats") or {}
+        usage = (cpu.get("cpu_usage") or {}).get("total_usage")
+        pre_usage = (precpu.get("cpu_usage") or {}).get("total_usage")
+        system = cpu.get("system_cpu_usage")
+        pre_system = precpu.get("system_cpu_usage")
+        if usage is None or pre_usage is None or system is None or pre_system is None:
+            return None
+        cpu_delta = float(usage) - float(pre_usage)
+        system_delta = float(system) - float(pre_system)
+        if system_delta <= 0 or cpu_delta < 0:
+            return 0.0
+        online = cpu.get("online_cpus")
+        if not online:
+            percpu = (cpu.get("cpu_usage") or {}).get("percpu_usage") or []
+            online = len(percpu) or 1
+        return (cpu_delta / system_delta) * float(online) * 100.0
+    except Exception:
+        return None
+
+
+def _mem_from_stats(stats: dict) -> tuple[int | None, int | None, float | None]:
+    try:
+        mem = stats.get("memory_stats") or {}
+        usage = mem.get("usage")
+        limit = mem.get("limit")
+        stats_detail = mem.get("stats") or {}
+        # Prefer working set without cache when available
+        if usage is not None and "cache" in stats_detail:
+            usage = max(0, int(usage) - int(stats_detail.get("cache") or 0))
+        elif usage is not None and "inactive_file" in stats_detail:
+            usage = max(0, int(usage) - int(stats_detail.get("inactive_file") or 0))
+        used = int(usage) if usage is not None else None
+        lim = int(limit) if limit is not None else None
+        pct = None
+        if used is not None and lim and lim > 0:
+            pct = (used / lim) * 100.0
+        return used, lim, pct
+    except Exception:
+        return None, None, None
+
+
+def _net_from_stats(stats: dict) -> tuple[int | None, int | None]:
+    try:
+        networks = stats.get("networks") or {}
+        rx = tx = 0
+        for data in networks.values():
+            rx += int(data.get("rx_bytes") or 0)
+            tx += int(data.get("tx_bytes") or 0)
+        return rx, tx
+    except Exception:
+        return None, None
+
+
+def _blkio_from_stats(stats: dict) -> tuple[int | None, int | None]:
+    try:
+        blkio = stats.get("blkio_stats") or {}
+        entries = blkio.get("io_service_bytes_recursive") or []
+        read = write = 0
+        for entry in entries:
+            op = (entry.get("op") or "").lower()
+            value = int(entry.get("value") or 0)
+            if op == "read":
+                read += value
+            elif op == "write":
+                write += value
+        return read, write
+    except Exception:
+        return None, None
 
 
 def collect_metrics() -> dict:

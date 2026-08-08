@@ -71,6 +71,16 @@ export default function ServerCard({ server }: Props) {
             <span className="badge">
               {server.container_running}/{server.container_count} ctr
             </span>
+            {(() => {
+              const top = [...(server.containers || [])]
+                .filter((c) => c.state === "running" && c.cpu_percent != null)
+                .sort((a, b) => (b.cpu_percent ?? 0) - (a.cpu_percent ?? 0))[0];
+              return top ? (
+                <span className="badge" title={top.name}>
+                  top {top.name.slice(0, 14)} {top.cpu_percent!.toFixed(0)}%
+                </span>
+              ) : null;
+            })()}
             {maxTemp != null && <span className="badge">{maxTemp.toFixed(0)}°C</span>}
             {gpu && (
               <span className="badge">
