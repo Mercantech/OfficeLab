@@ -16,6 +16,9 @@ services:
     restart: unless-stopped
 
   api:
+    networks:
+      default:
+        aliases: [officelab-private-hub]
     build:
       context: ./backend
       dockerfile: Dockerfile
