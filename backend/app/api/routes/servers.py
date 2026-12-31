@@ -1,7 +1,10 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_agent_api_key, require_owner
+from app.api.routes.operations import attach_access
 from app.db.session import get_db
 from app.schemas.metrics import (
     AlertEventOut,
@@ -38,15 +41,19 @@ def session():
 
 
 @router.get("/servers", response_model=list[ServerSummary])
-def servers(db: Session = Depends(get_db)):
-    return metrics_service.list_servers(db)
+def servers(db: Session = Depends(get_db), owner: UUID = Depends(require_owner)):
+    result = metrics_service.list_servers(db)
+    for server in result:
+        attach_access(server, owner)
+    return result
 
 
 @router.get("/servers/{server_id}", response_model=ServerDetail)
-def server_detail(server_id: str, db: Session = Depends(get_db)):
+def server_detail(server_id: str, db: Session = Depends(get_db), owner: UUID = Depends(require_owner)):
     detail = metrics_service.get_server(db, server_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="Server not found")
+    attach_access(detail, owner)
     return detail
 
 

@@ -110,11 +110,14 @@ function renew(stale: Session) {
   return refreshing;
 }
 
-export async function authenticatedFetch(path: string) {
+export async function authenticatedFetch(path: string, json?: object) {
   const current = read<Session>(sessionKey);
   if (!current?.access) invalidate(expired);
+  const body = json && JSON.stringify(json);
   const send = (access: string) => fetch(api + path, {
-    headers: { Authorization: `Bearer ${access}` },
+    method: body ? "POST" : "GET",
+    body,
+    headers: { Authorization: `Bearer ${access}`, ...(body && { "Content-Type": "application/json" }) },
     credentials: "omit",
     cache: "no-store",
     redirect: "error",
@@ -124,7 +127,8 @@ export async function authenticatedFetch(path: string) {
   let response = await send((due ? await renew(current) : current).access);
   if (!due && response.status === 401) response = await send((await renew(current)).access);
   if (response.status === 401) invalidate(expired);
-  if (response.status === 403) invalidate("Din konto har ikke adgang til OfficeLab.");
+  // Operations can be forbidden even when monitoring access remains valid.
+  if (!body && response.status === 403) invalidate("Din konto har ikke adgang til OfficeLab.");
   return response;
 }
 

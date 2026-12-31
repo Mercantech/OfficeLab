@@ -32,6 +32,8 @@ class ContainerInfo(BaseModel):
     block_write_bytes: int | None = None
     pids: int | None = None
     restart_count: int | None = None
+    can_logs: bool = Field(default=False, strict=True)
+    can_restart: bool = Field(default=False, strict=True)
 
 
 class TemperatureReading(BaseModel):
@@ -122,6 +124,8 @@ class MetricSnapshot(BaseModel):
 
 class ServerSummary(BaseModel):
     id: str
+    operations_online: bool = False
+    ssh_target: str | None = None
     hostname: str
     display_name: str | None
     online: bool

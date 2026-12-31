@@ -74,6 +74,35 @@ docker compose up -d --build
 
 Agenten monterer `/proc`, `/sys`, værtsnavn, OS-oplysninger og Docker-socket. Adgang til Docker-socket kræver en betroet agent. GPU-telemetri kræver at `nvidia-smi` er tilgængelig i agentmiljøet. Valgfri systemd: `sudo ./install-systemd.sh`.
 
+## Tjenester og terminal
+
+Under **Tjenester** kan ejeren søge i Docker på tværs af maskinerne. Styring er slået fra
+som standard. Angiv operatørens Mercantec Auth-GUID i både `AUTH_ALLOWED_SUBS` og
+`OPERATIONS_ALLOWED_SUBS` på hubben. Angiv de præcise containernavne lokalt på hver
+Linux-agent og anvend HTTPS til hubben.
+
+```env
+OFFICELAB_LOG_CONTAINERS=demo-web-1,demo-api-1
+OFFICELAB_RESTART_CONTAINERS=demo-web-1
+```
+
+Genstart kræver begge lister, en kørende container, matchende ID og navn samt bekræftelse
+i brugerfladen. Agenten kontrollerer mål og rettigheder igen før handlingen. Der går mindst
+ét minut mellem genstarter på samme vært. Fjern navnene fra agentens miljø og genskab
+agentcontaineren for at lukke adgangen.
+
+Hubben kører med én Uvicorn-proces. Ventende handlinger lever kun i hukommelsen og
+udløber efter 10 sekunder uden afhentning. API-loggen indeholder handling, operatør,
+mål og resultat. Logudsnit lagres ikke i databasen. Agenten maskerer kendte nøgleformater,
+men applikationslogs kan stadig indeholde følsomme oplysninger.
+
+Angiv SSH-mål i hubbens `SSH_TARGETS_JSON`, fx `'{"mainhost":"MainHost"}'`. Brug de lokale
+SSH-aliaser `MainHost`, `OLC-Laptop` og `bigmachine` samt et Windows-mål på formen
+`bruger@IPv4`. Installér den valgfrie Windows-hjælper i egen brugerprofil fra repo-roden
+med `./tools/ssh-launcher/Install-OfficeSsh.ps1 -WindowsTarget bruger@192.0.2.1` med dit
+eget mål. Brug `-Uninstall` for at fjerne registreringen. Hjælperen åbner kun de fire
+faste værter efter lokal bekræftelse. SSH-login håndteres af Windows OpenSSH.
+
 ## Features
 
 - CPU/RAM/disk, hardware-model, uptime

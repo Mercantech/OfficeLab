@@ -162,7 +162,7 @@ export function problems(servers: ServerSummary[], checks: ServiceCheck[]) {
       }
   }
   for (const c of checks.filter((c) => c.enabled && c.ok === false)) {
-    list.push({ title: c.name, detail: c.error ?? "Tjenesten svarer ikke", path: "/checks", urgent: true });
+    list.push({ title: c.name, detail: c.error ?? "Tjenesten svarer ikke", path: "/checks?view=http", urgent: true });
   }
   return list.sort((a, b) => Number(b.urgent) - Number(a.urgent));
 }

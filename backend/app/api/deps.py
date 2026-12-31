@@ -18,7 +18,7 @@ jwks = jwt.PyJWKClient(
 )
 
 
-def require_owner(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
+def require_owner(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> UUID:
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication required",
@@ -51,6 +51,7 @@ def require_owner(credentials: HTTPAuthorizationCredentials | None = Depends(bea
 
     if subject not in settings.allowed_subjects:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    return subject
 
 
 def require_agent_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:

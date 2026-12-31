@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 import httpx
 
+from agent import operations
 from agent.collector import collect_metrics
 from agent.config import settings
 
@@ -39,6 +41,8 @@ def main() -> None:
         settings.interval_seconds,
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if operations.enabled():
+        threading.Thread(target=operations.run, name="operations", daemon=True).start()
     with httpx.Client() as client:
         while True:
             started = time.monotonic()

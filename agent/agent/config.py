@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     root_fs: str = "/"
     collect_docker: bool = True
     docker_sock: str = "/var/run/docker.sock"
+    officelab_log_containers: str = ""
+    officelab_restart_containers: str = ""
     sys_root: str = "/sys"
 
 

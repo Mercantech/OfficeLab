@@ -18,6 +18,8 @@ export type HardwareInfo = {
 
 export type ContainerInfo = {
   id: string;
+  can_logs?: boolean;
+  can_restart?: boolean;
   name: string;
   image: string;
   state: string;
@@ -77,6 +79,8 @@ export type ServerSummary = {
   hostname: string;
   display_name: string | null;
   online: boolean;
+  operations_online?: boolean;
+  ssh_target?: string | null;
   last_seen_at: string | null;
   hardware: HardwareInfo | null;
   containers: ContainerInfo[];
@@ -168,4 +172,28 @@ export function fetchAlerts(limit = 50) {
 
 export function fetchChecks() {
   return request<ServiceCheck[]>("/api/checks");
+}
+
+type Operation = { action: "logs"; lines: 50 | 100 | 200 } | { action: "restart"; confirm: true };
+
+export async function operate(server: string, container: ContainerInfo, operation: Operation) {
+  const path = `/api/servers/${encodeURIComponent(server)}/operations`;
+  const failed = operation.action === "logs"
+    ? "Kunne ikke hente loggen. Prøv igen."
+    : "Genstarten kunne ikke bekræftes. Kontrollér tjenestens status, før du prøver igen.";
+  let response: Response;
+  let data: { output?: unknown; detail?: unknown } | null;
+  try {
+    response = await authenticatedFetch(path, {
+      target: container.id, name: container.name, action: operation.action,
+      lines: operation.action === "logs" ? operation.lines : 100,
+      confirm: operation.action === "restart" && operation.confirm,
+    });
+    data = await response.json();
+  } catch {
+    throw new Error(failed);
+  }
+  if (!response.ok) throw new Error(typeof data?.detail === "string" ? data.detail : failed);
+  if (typeof data?.output !== "string") throw new Error(failed);
+  return data.output;
 }

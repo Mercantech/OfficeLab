@@ -11,12 +11,13 @@ import {
   HardDrive,
   MemoryStick,
   Network,
+  RadioTower,
   RefreshCw,
   Thermometer,
   type LucideIcon,
 } from "lucide-react";
 import { fetchHistory, fetchServer, type ServerSummary } from "../api/client";
-import ContainerTable, { isContainerIssue } from "../components/ContainerTable";
+import ContainerTable, { isContainerIssue, servicesPath } from "../components/ContainerTable";
 import { RangeSelect } from "../components/Controls";
 import MetricsChart from "../components/MetricsChart";
 import { usePolling } from "../usePolling";
@@ -312,6 +313,9 @@ function ServerDetails({ id }: { id: string }) {
                 {server.online ? "Oppetid" : "Sidst målt oppetid"} {formatUptime(server.latest.uptime_seconds)}
               </span>
             )}
+            <Link to={servicesPath(server.id)} className="button">
+              <RadioTower /> Tjenester
+            </Link>
           </div>
           <ServerStats server={server} />
           <div className="sd-graph-tools">
@@ -346,6 +350,7 @@ function ServerDetails({ id }: { id: string }) {
           </div>
           <HostDetails server={server} />
           {hasDockerMetrics(server) && <ContainerTable
+            serverId={server.id}
             containers={server.containers}
             running={server.container_running}
             total={server.container_count}

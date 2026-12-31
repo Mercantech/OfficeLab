@@ -16,6 +16,8 @@ services:
       SYS_ROOT: ${SYS_ROOT:-/host/sys}
       COLLECT_DOCKER: ${COLLECT_DOCKER:-true}
       DOCKER_SOCK: ${DOCKER_SOCK:-/var/run/docker.sock}
+      OFFICELAB_LOG_CONTAINERS: ${OFFICELAB_LOG_CONTAINERS:-}
+      OFFICELAB_RESTART_CONTAINERS: ${OFFICELAB_RESTART_CONTAINERS:-}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

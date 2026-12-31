@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -16,7 +17,7 @@ import {
 import type { ContainerInfo } from "../api/client";
 import { formatBytes } from "../utils/format";
 
-type Props = { containers: ContainerInfo[]; running: number; total: number };
+type Props = { serverId: string; containers: ContainerInfo[]; running: number; total: number };
 type SortKey = "status" | "name" | "cpu_percent" | "mem_used_bytes" | "mem_percent" | "restart_count";
 const PAGE_SIZE = 20;
 const names = new Intl.Collator("da", { numeric: true, sensitivity: "base" });
@@ -25,7 +26,7 @@ const bytes = (n?: number | null) => (n == null ? "—" : formatBytes(n));
 const percentage = (n?: number | null) =>
   n == null ? "—" : n > 0 && n < 0.1 ? "<0,1 %" : decimals.format(n) + " %";
 
-function statusOf(container: ContainerInfo) {
+export function statusOf(container: ContainerInfo) {
   const state = container.state.toLowerCase();
   const status = container.status;
   if (state === "restarting") return { rank: 0, label: "Genstarter", icon: CircleAlert };
@@ -43,7 +44,10 @@ export function isContainerIssue(container: ContainerInfo) {
   return statusOf(container).rank === 0;
 }
 
-function Details({ container: c }: { container: ContainerInfo }) {
+export const servicesPath = (server: string, target?: string) =>
+  "/checks?" + new URLSearchParams({ server, ...(target && { q: target }) });
+
+function Details({ serverId, container: c }: { serverId: string; container: ContainerInfo }) {
   const values = [
     ["Container", c.name],
     ["Container-ID", c.id],
@@ -64,11 +68,19 @@ function Details({ container: c }: { container: ContainerInfo }) {
           <dd>{value ?? "—"}</dd>
         </div>
       ))}
+      <div>
+        <dt>Drift</dt>
+        <dd>
+          <Link className="button" to={servicesPath(serverId, c.id)}>
+            Vis i Tjenester <ArrowUpRight />
+          </Link>
+        </dd>
+      </div>
     </dl>
   );
 }
 
-export default function ContainerTable({ containers, running, total }: Props) {
+export default function ContainerTable({ serverId, containers, running, total }: Props) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const section = useRef<HTMLElement>(null);
@@ -291,7 +303,7 @@ export default function ContainerTable({ containers, running, total }: Props) {
                     </span>
                     <ChevronDown className="ct-arrow" size={16} aria-hidden />
                   </button>
-                  {expanded && <Details container={c} />}
+                  {expanded && <Details serverId={serverId} container={c} />}
                 </li>
               );
             })}

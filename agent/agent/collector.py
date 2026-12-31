@@ -18,6 +18,7 @@ import psutil
 
 from agent.cgroups import CgroupStats, network_usage
 from agent.config import settings
+from agent.operations import capabilities
 
 logger = logging.getLogger(__name__)
 _cpu_primed = False
@@ -398,6 +399,7 @@ def collect_containers(host_memory: int) -> list[dict]:
                     "started_at": None,
                     "restart_count": None,
                 }
+                entry.update(capabilities(name, entry["image"], item.get("Labels"), entry["state"]))
                 if entry["state"] == "running":
                     mode = (item.get("HostConfig") or {}).get("NetworkMode") or ""
                     if not mode.startswith(("host", "container:")):

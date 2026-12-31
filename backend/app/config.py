@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     auth_audience: str = "mercantec-apps"
     jwks_uri: str = "https://auth.mercantec.tech/.well-known/jwks.json"
     auth_allowed_subs: str = ""
+    operations_allowed_subs: str = ""
+    ssh_targets_json: dict[str, str] = {}
     agent_keys_json: dict[str, SecretStr] = {}
     offline_timeout_seconds: int = 45
     metric_retention_days: int = 30
@@ -49,6 +51,11 @@ class Settings(BaseSettings):
     @property
     def allowed_subjects(self) -> set[UUID]:
         return {UUID(value.strip()) for value in self.auth_allowed_subs.split(",") if value.strip()}
+
+    @property
+    def operators(self) -> set[UUID]:
+        configured = {UUID(s.strip()) for s in self.operations_allowed_subs.split(",") if s.strip()}
+        return configured & self.allowed_subjects
 
     @property
     def resolved_database_url(self) -> str:

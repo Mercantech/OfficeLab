@@ -5,7 +5,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import servers
+from app.api.routes import operations, servers
 from app.config import settings
 from app.db.session import SessionLocal
 from app.services import checks as checks_service
@@ -65,8 +65,8 @@ app = FastAPI(title="OfficeLab Monitoring API", version="0.1.0", lifespan=lifesp
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_methods=["GET"],
-    allow_headers=["Authorization"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -79,6 +79,7 @@ async def protect_responses(request: Request, call_next):
 
 app.include_router(servers.router, prefix="/api")
 app.include_router(servers.agent_router, prefix="/api")
+app.include_router(operations.router, prefix="/api")
 
 
 @app.get("/health")

@@ -122,7 +122,7 @@ export default function OverviewPage({ wall = false }: { wall?: boolean }) {
             <section className="panel">
               <div className="section-head">
                 <h2>Tjenester</h2>
-                <Link to="/checks">
+                <Link to="/checks?view=http">
                   Vis alle <ArrowRight />
                 </Link>
               </div>
