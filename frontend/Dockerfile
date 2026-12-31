@@ -2,13 +2,15 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY . .
 
 ARG VITE_API_URL=
+ARG VITE_AUTH_CLIENT_ID=officelab
 ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_AUTH_CLIENT_ID=$VITE_AUTH_CLIENT_ID
 
 RUN npm run build
 

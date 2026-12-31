@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, desc, select
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, desc, select, text
+from sqlalchemy.orm import Session, defer
 
 from app.config import settings
 from app.models import MetricSample, Server
@@ -41,7 +41,7 @@ def _is_online(last_seen: datetime | None) -> bool:
     if last_seen.tzinfo is None:
         last_seen = last_seen.replace(tzinfo=timezone.utc)
     age = (_utcnow() - last_seen).total_seconds()
-    return age <= settings.offline_timeout_seconds
+    return -settings.offline_timeout_seconds <= age <= settings.offline_timeout_seconds
 
 
 def _parse_containers(raw) -> list[ContainerInfo]:
@@ -78,6 +78,14 @@ def _hardware_from(server: Server, latest: MetricSample | None) -> HardwareInfo:
     )
 
 
+def _disk_pct(sample) -> float:
+    # df excludes blocks reserved for root from usable space.
+    for disk in sample.disks or []:
+        if isinstance(disk, dict) and disk.get("mount") == "/" and disk.get("available_bytes") is not None:
+            return _pct(sample.disk_used_bytes, sample.disk_used_bytes + disk["available_bytes"])
+    return _pct(sample.disk_used_bytes, sample.disk_total_bytes)
+
+
 def _sample_to_snapshot(sample: MetricSample) -> MetricSnapshot:
     disks_raw = sample.disks or []
     disks: list[DiskMetric] = []
@@ -93,7 +101,7 @@ def _sample_to_snapshot(sample: MetricSample) -> MetricSnapshot:
         ram_percent=_pct(sample.ram_used_bytes, sample.ram_total_bytes),
         disk_used_bytes=sample.disk_used_bytes,
         disk_total_bytes=sample.disk_total_bytes,
-        disk_percent=_pct(sample.disk_used_bytes, sample.disk_total_bytes),
+        disk_percent=_disk_pct(sample),
         load_1=sample.load_1,
         load_5=sample.load_5,
         load_15=sample.load_15,
@@ -123,9 +131,8 @@ def _to_summary(server: Server, latest: MetricSample | None) -> ServerSummary:
 
 
 def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
-    collected_at = payload.collected_at or _utcnow()
-    if collected_at.tzinfo is None:
-        collected_at = collected_at.replace(tzinfo=timezone.utc)
+    # Use hub time for heartbeats, retention, and comparisons across agents.
+    collected_at = _utcnow()
 
     server = db.get(Server, payload.server_id)
     if server is None:
@@ -162,10 +169,8 @@ def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
     server.containers = containers_payload
     server.host_extras = host_extras
 
+    # Full Docker inventories belong on the current server, not in every history row.
     extra = dict(payload.extra or {})
-    extra.update(host_extras)
-    if containers_payload:
-        extra["containers"] = containers_payload
 
     disks_payload = [d.model_dump() for d in payload.disks]
     sample = MetricSample(
@@ -194,6 +199,7 @@ def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
 def _latest_sample(db: Session, server_id: str) -> MetricSample | None:
     return db.scalar(
         select(MetricSample)
+        .options(defer(MetricSample.extra))
         .where(MetricSample.server_id == server_id)
         .order_by(desc(MetricSample.collected_at))
         .limit(1)
@@ -201,12 +207,20 @@ def _latest_sample(db: Session, server_id: str) -> MetricSample | None:
 
 
 def list_servers(db: Session) -> list[ServerSummary]:
-    servers = list(db.scalars(select(Server).order_by(Server.id)).all())
+    query = select(Server).order_by(Server.id)
+    if settings.agent_keys_json:
+        query = query.where(Server.id.in_(list(settings.agent_keys_json)))
+    servers = list(db.scalars(query).all())
+    known = {server.id for server in servers}
+    # A configured agent must not disappear during a failed first connection.
+    servers.extend(Server(id=sid, hostname=sid) for sid in settings.agent_keys_json if sid not in known)
     return [_to_summary(server, _latest_sample(db, server.id)) for server in servers]
 
 
 def get_server(db: Session, server_id: str) -> ServerDetail | None:
     server = db.get(Server, server_id)
+    if server is None and server_id in settings.agent_keys_json:
+        server = Server(id=server_id, hostname=server_id)
     if server is None:
         return None
     summary = _to_summary(server, _latest_sample(db, server.id))
@@ -222,48 +236,50 @@ _RANGE_MAP = {
 }
 
 
-def _compute_downtime(samples: list[MetricSample], range_end: datetime) -> list[DowntimeInterval]:
-    if not samples:
-        return []
-    gap = settings.offline_timeout_seconds
-    downtime: list[DowntimeInterval] = []
-    prev = samples[0].collected_at
-    if prev.tzinfo is None:
-        prev = prev.replace(tzinfo=timezone.utc)
-    for sample in samples[1:]:
-        ts = sample.collected_at
-        if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=timezone.utc)
-        delta = (ts - prev).total_seconds()
-        if delta > gap:
-            downtime.append(DowntimeInterval(start=prev, end=ts))
-        prev = ts
-    # trailing offline if last sample is old
-    if (range_end - prev).total_seconds() > gap:
-        downtime.append(DowntimeInterval(start=prev, end=None))
-    return downtime
+def _compute_downtime(samples, range_end: datetime) -> list[DowntimeInterval]:
+    gap = timedelta(seconds=settings.offline_timeout_seconds)
+    return [
+        DowntimeInterval(start=s.collected_at + gap, end=s.next_time)
+        for s in samples if (s.next_time or range_end) - s.collected_at > gap
+    ]
 
 
 def get_history(db: Session, server_id: str, range_key: str = "1h") -> HistoryResponse | None:
     server = db.get(Server, server_id)
-    if server is None:
+    if server is None and server_id not in settings.agent_keys_json:
         return None
     delta = _RANGE_MAP.get(range_key, _RANGE_MAP["1h"])
-    since = _utcnow() - delta
     now = _utcnow()
-    samples = list(
-        db.scalars(
-            select(MetricSample)
-            .where(MetricSample.server_id == server_id, MetricSample.collected_at >= since)
-            .order_by(MetricSample.collected_at)
-        ).all()
-    )
+    # Keep one real observation per chart bucket plus both edges of any
+    # reporting gap. Never hydrate historic containers or downsample before
+    # detecting downtime: a healthy 30-day view would otherwise look offline.
+    bucket = {"1h": 10, "6h": 30, "24h": 120, "7d": 900, "30d": 3600}.get(range_key, 10)
+    samples = db.execute(text("""
+        WITH series AS (
+            SELECT collected_at, cpu_percent, ram_used_bytes, ram_total_bytes,
+                   disk_used_bytes, disk_total_bytes, disks, load_1,
+                   uptime_seconds, net_rx_bytes, net_tx_bytes,
+                   lag(collected_at) OVER w AS prev_time,
+                   lead(collected_at) OVER w AS next_time
+            FROM metric_samples
+            WHERE server_id = :sid AND collected_at BETWEEN :since AND :now
+            WINDOW w AS (ORDER BY collected_at)
+        )
+        SELECT * FROM series
+        WHERE next_time IS NULL OR prev_time IS NULL
+           OR extract(epoch FROM next_time - collected_at) > :gap
+           OR extract(epoch FROM collected_at - prev_time) > :gap
+           OR floor(extract(epoch FROM collected_at) / :bucket)
+              <> floor(extract(epoch FROM next_time) / :bucket)
+        ORDER BY collected_at
+    """), {"sid": server_id, "since": now - delta, "now": now,
+           "gap": settings.offline_timeout_seconds, "bucket": bucket}).all()
     points = [
         HistoryPoint(
             collected_at=s.collected_at,
             cpu_percent=s.cpu_percent,
             ram_percent=_pct(s.ram_used_bytes, s.ram_total_bytes),
-            disk_percent=_pct(s.disk_used_bytes, s.disk_total_bytes),
+            disk_percent=_disk_pct(s),
             load_1=s.load_1,
             uptime_seconds=s.uptime_seconds,
             net_rx_bytes=s.net_rx_bytes,

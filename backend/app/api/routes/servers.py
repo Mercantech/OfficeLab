@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_agent_api_key
+from app.api.deps import require_agent_api_key, require_owner
 from app.db.session import get_db
 from app.schemas.metrics import (
     AlertEventOut,
@@ -16,17 +16,25 @@ from app.services import alerts as alerts_service
 from app.services import checks as checks_service
 from app.services import metrics as metrics_service
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_owner)])
+agent_router = APIRouter()
 
 
-@router.post("/ingest", status_code=status.HTTP_202_ACCEPTED)
+@agent_router.post("/ingest", status_code=status.HTTP_202_ACCEPTED)
 def ingest(
     payload: IngestPayload,
+    server_id: str = Depends(require_agent_api_key),
     db: Session = Depends(get_db),
-    _: None = Depends(require_agent_api_key),
 ):
+    if server_id != payload.server_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Agent not authorized for server")
     server = metrics_service.ingest_metrics(db, payload)
     return {"ok": True, "server_id": server.id}
+
+
+@router.get("/session")
+def session():
+    return {"authenticated": True}
 
 
 @router.get("/servers", response_model=list[ServerSummary])

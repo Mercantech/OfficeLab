@@ -1,177 +1,339 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CirclePause,
+  Search,
+  X,
+} from "lucide-react";
 import type { ContainerInfo } from "../api/client";
 import { formatBytes } from "../utils/format";
-import { toneForPercent } from "../utils/charts";
 
-type SortKey = "cpu" | "mem" | "name" | "state";
+type Props = { containers: ContainerInfo[]; running: number; total: number };
+type SortKey = "status" | "name" | "cpu_percent" | "mem_used_bytes" | "mem_percent" | "restart_count";
+const PAGE_SIZE = 20;
+const names = new Intl.Collator("da", { numeric: true, sensitivity: "base" });
+const decimals = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 1 });
+const bytes = (n?: number | null) => (n == null ? "—" : formatBytes(n));
+const percentage = (n?: number | null) =>
+  n == null ? "—" : n > 0 && n < 0.1 ? "<0,1 %" : decimals.format(n) + " %";
 
-type Props = {
-  containers: ContainerInfo[];
-  running: number;
-  total: number;
-};
+function statusOf(container: ContainerInfo) {
+  const state = container.state.toLowerCase();
+  const status = container.status;
+  if (state === "restarting") return { rank: 0, label: "Genstarter", icon: CircleAlert };
+  if (state === "dead" || /^exited \([1-9]\d*\)/i.test(status))
+    return { rank: 0, label: "Fejlet", icon: CircleAlert };
+  if (/\bunhealthy\b/i.test(status)) return { rank: 0, label: "Fejlet tjek", icon: CircleAlert };
+  if (state !== "running")
+    return { rank: 1, label: state === "paused" ? "På pause" : "Stoppet", icon: CirclePause };
+  if (/health: starting/i.test(status)) return { rank: 2, label: "Starter", icon: CircleDashed };
+  if (/\bhealthy\b/i.test(status)) return { rank: 3, label: "Tjek OK", icon: CircleCheck };
+  return { rank: 4, label: "Kører", icon: CircleDashed };
+}
 
-function pctBar(value: number | null | undefined, tone: "ok" | "warm" | "hot") {
-  const v = Math.max(0, Math.min(100, value ?? 0));
+export function isContainerIssue(container: ContainerInfo) {
+  return statusOf(container).rank === 0;
+}
+
+function Details({ container: c }: { container: ContainerInfo }) {
+  const values = [
+    ["Container", c.name],
+    ["Container-ID", c.id],
+    ["Image", c.image],
+    ["Docker-status", c.status || c.state],
+    ["Startet", c.started_at ? new Date(c.started_at).toLocaleString("da-DK") : null],
+    ["RAM / grænse", bytes(c.mem_used_bytes) + " / " + bytes(c.mem_limit_bytes)],
+    ["Netværk · ind / ud", bytes(c.net_rx_bytes) + " / " + bytes(c.net_tx_bytes)],
+    ["Disk · læst / skrevet", bytes(c.block_read_bytes) + " / " + bytes(c.block_write_bytes)],
+    ["Processer", c.pids],
+    ["Porte", c.ports?.join(", ") || null],
+  ];
   return (
-    <div className="mini-bar" title={`${v.toFixed(1)}%`}>
-      <div className={`mini-bar-fill tone-${tone}`} style={{ width: `${v}%` }} />
-    </div>
+    <dl className="ct-details">
+      {values.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value ?? "—"}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
 export default function ContainerTable({ containers, running, total }: Props) {
-  const [sortKey, setSortKey] = useState<SortKey>("cpu");
-  const [showStopped, setShowStopped] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const section = useRef<HTMLElement>(null);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey>("status");
+  const [descending, setDescending] = useState(false);
+  const [page, setPage] = useState(0);
+  const filter = params.get("filter");
+
+  useEffect(() => {
+    setPage(0);
+    if (location.hash === "#containers") {
+      setQuery("");
+      section.current?.focus({ preventScroll: true });
+      section.current?.scrollIntoView({ block: "start" });
+    }
+  }, [location.key, location.hash]);
+
+  const records = useMemo(
+    () =>
+      containers.map((item) => {
+        const status = statusOf(item);
+        const search = [
+          item.name,
+          item.image,
+          item.id,
+          item.status,
+          item.state,
+          status.label,
+          ...(item.ports ?? []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return { item, status, search };
+      }),
+    [containers],
+  );
 
   const rows = useMemo(() => {
-    let list = [...containers];
-    if (!showStopped) {
-      list = list.filter((c) => (c.state || "").toLowerCase() === "running");
-    }
-    list.sort((a, b) => {
-      if (sortKey === "name") return a.name.localeCompare(b.name);
-      if (sortKey === "state") {
-        return Number(b.state === "running") - Number(a.state === "running") || a.name.localeCompare(b.name);
-      }
-      if (sortKey === "mem") {
-        return (b.mem_percent ?? -1) - (a.mem_percent ?? -1);
-      }
-      return (b.cpu_percent ?? -1) - (a.cpu_percent ?? -1);
-    });
-    return list;
-  }, [containers, showStopped, sortKey]);
+    const text = query.trim().toLowerCase();
+    return records
+      .filter(({ item, status, search }) => {
+        if (filter === "issues" && status.rank !== 0) return false;
+        if (filter === "running" && item.state !== "running") return false;
+        if (filter === "stopped" && item.state === "running") return false;
+        return search.includes(text);
+      })
+      .sort((a, b) => {
+        const byName = names.compare(a.item.name, b.item.name);
+        const direction = descending ? -1 : 1;
+        if (sortKey === "name") return byName * direction;
+        if (sortKey === "status") return (a.status.rank - b.status.rank) * direction || byName;
+        const x = a.item[sortKey],
+          y = b.item[sortKey];
+        if (x == null || y == null) return Number(x == null) - Number(y == null) || byName;
+        return (x - y) * direction || byName;
+      });
+  }, [records, query, filter, sortKey, descending]);
 
-  const totals = useMemo(() => {
-    const runningOnly = containers.filter((c) => (c.state || "").toLowerCase() === "running");
-    return {
-      cpu: runningOnly.reduce((s, c) => s + (c.cpu_percent ?? 0), 0),
-      mem: runningOnly.reduce((s, c) => s + (c.mem_used_bytes ?? 0), 0),
-    };
-  }, [containers]);
+  const filters = [
+    ["all", "Alle", total],
+    ["issues", "Fejl", records.filter((r) => r.status.rank === 0).length],
+    ["running", "Kører", running],
+    ["stopped", "Øvrige", total - running],
+  ] as const;
+  const pages = Math.ceil(rows.length / PAGE_SIZE);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const start = current * PAGE_SIZE;
+  const visible = rows.slice(start, start + PAGE_SIZE);
+  const measured = containers.filter((c) => c.state === "running");
+  const sum = (field: "cpu_percent" | "mem_used_bytes") =>
+    running > 0 && measured.length === running && measured.every((c) => c[field] != null)
+      ? measured.reduce((n, c) => n + (c[field] ?? 0), 0)
+      : null;
+
+  function pickFilter(key: string) {
+    const next = new URLSearchParams(params);
+    if (key === "all") next.delete("filter");
+    else next.set("filter", key);
+    setParams(next, { replace: true, preventScrollReset: true });
+  }
+
+  function goTo(index: number) {
+    setPage(index);
+    section.current?.focus({ preventScroll: true });
+    section.current?.scrollIntoView({ block: "start" });
+  }
 
   return (
-    <div className="panel">
-      <div className="strip-head">
-        <h2>
-          Containers ({running}/{total})
-        </h2>
-        <div className="container-toolbar">
-          <span className="muted mono">
-            Σ CPU {totals.cpu.toFixed(0)}% · Σ RAM {formatBytes(totals.mem)}
+    <section
+      id="containers"
+      className="panel ct-panel"
+      ref={section}
+      tabIndex={-1}
+      aria-labelledby="ct-title"
+    >
+      <div className="ct-tools">
+        <div className="ct-bar">
+          <h2 id="ct-title">Containere</h2>
+          <span
+            className="muted"
+            title="Sum for alle kørende containere. CPU kan overstige 100 % på tværs af kerner."
+          >
+            Σ CPU {percentage(sum("cpu_percent"))} · RAM {bytes(sum("mem_used_bytes"))}
           </span>
-          <label className="pick on tiny-pick">
-            <input
-              type="checkbox"
-              checked={showStopped}
-              onChange={(e) => setShowStopped(e.target.checked)}
-            />
-            Vis stoppede
-          </label>
+        </div>
+        <div className="ct-bar">
+          <div className="segmented ct-filters" role="group" aria-label="Containerstatus">
+            {filters.map(([key, title, count]) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={(filter ?? "all") === key}
+                onClick={() => pickFilter(key)}
+              >
+                {title} <span className={key === "issues" && count > 0 ? "sd-danger" : ""}>{count}</span>
+              </button>
+            ))}
+          </div>
+          <div className="ct-inputs">
+            <label className="ct-search">
+              <Search size={16} aria-hidden />
+              <input
+                aria-label="Søg efter container, image, port eller status"
+                placeholder="Søg i containere"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(0);
+                }}
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Ryd søgning"
+                  onClick={() => {
+                    setQuery("");
+                    setPage(0);
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </label>
+            <div className="ct-sort">
+              <select
+                aria-label="Sortér containere"
+                value={sortKey}
+                onChange={(event) => {
+                  const key = event.target.value as SortKey;
+                  setSortKey(key);
+                  setDescending(key !== "name" && key !== "status");
+                  setPage(0);
+                }}
+              >
+                <option value="status">Status</option>
+                <option value="name">Navn</option>
+                <option value="cpu_percent">CPU</option>
+                <option value="mem_used_bytes">RAM</option>
+                <option value="mem_percent">RAM %</option>
+                <option value="restart_count">Genstarter</option>
+              </select>
+              <button
+                type="button"
+                aria-label={descending ? "Sortér stigende" : "Sortér faldende"}
+                onClick={() => {
+                  setDescending(!descending);
+                  setPage(0);
+                }}
+              >
+                {descending ? <ArrowDown size={16} /> : <ArrowUp size={16} />}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
-
-      <div className="range-tabs" style={{ marginBottom: "0.75rem" }}>
-        {(
-          [
-            ["cpu", "CPU"],
-            ["mem", "RAM"],
-            ["name", "Navn"],
-            ["state", "State"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={sortKey === key ? "active" : ""}
-            onClick={() => setSortKey(key)}
-          >
-            Sortér: {label}
-          </button>
-        ))}
-      </div>
-
-      <div className="table-wrap">
-        <table className="container-table">
-          <thead>
-            <tr>
-              <th>Container</th>
-              <th>CPU</th>
-              <th>RAM</th>
-              <th>Net</th>
-              <th>I/O</th>
-              <th>PIDs</th>
-              <th>Ports</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="muted">
-                  Ingen containere at vise
-                </td>
-              </tr>
-            )}
-            {rows.map((c) => {
-              const cpu = c.cpu_percent ?? null;
-              const memPct = c.mem_percent ?? null;
-              const cpuTone = toneForPercent(cpu ?? 0);
-              const memTone = toneForPercent(memPct ?? 0);
+      {visible.length > 0 ? (
+        <>
+          <div className="ct-grid ct-header" aria-hidden>
+            <span>Navn / image</span>
+            <span>Status</span>
+            <span>CPU</span>
+            <span>RAM</span>
+            <span>Genstarter</span>
+          </div>
+          <ul className="ct-list">
+            {visible.map(({ item: c, status }) => {
+              const key = c.id || c.name;
+              const expanded = open === key;
+              const StatusIcon = status.icon;
               return (
-                <tr key={c.id || c.name} className={c.state === "running" ? "" : "row-dim"}>
-                  <td>
-                    <div className="ctr-name">
-                      <span className={`pill tiny ${c.state === "running" ? "ok" : "unk"}`}>
-                        {c.state || "—"}
-                      </span>
-                      <strong className="mono">{c.name}</strong>
-                    </div>
-                    <div className="muted mono ctr-image">{c.image}</div>
-                    <div className="muted mono ctr-meta">
-                      {c.id}
-                      {c.restart_count != null ? ` · restarts ${c.restart_count}` : ""}
-                      {c.status ? ` · ${c.status}` : ""}
-                    </div>
-                  </td>
-                  <td className="metric-cell">
-                    <span className={`mono tone-text-${cpuTone}`}>
-                      {cpu != null ? `${cpu.toFixed(1)}%` : "—"}
+                <li key={key}>
+                  <button
+                    type="button"
+                    className="ct-grid ct-row"
+                    aria-expanded={expanded}
+                    onClick={() => setOpen(expanded ? null : key)}
+                  >
+                    <span className="ct-name">
+                      <strong title={c.name}>{c.name}</strong>
+                      <small title={c.image}>{c.image}</small>
                     </span>
-                    {cpu != null && pctBar(cpu, cpuTone)}
-                  </td>
-                  <td className="metric-cell">
-                    <span className={`mono tone-text-${memTone}`}>
-                      {memPct != null ? `${memPct.toFixed(1)}%` : "—"}
+                    <span className="ct-status" data-rank={status.rank} title={c.status}>
+                      <StatusIcon size={14} aria-hidden />
+                      {status.label}
                     </span>
-                    <span className="muted mono">
-                      {c.mem_used_bytes != null
-                        ? `${formatBytes(c.mem_used_bytes)}${
-                            c.mem_limit_bytes ? ` / ${formatBytes(c.mem_limit_bytes)}` : ""
-                          }`
-                        : ""}
+                    <span className="ct-cpu">
+                      <span className="ct-label">CPU </span>
+                      {percentage(c.cpu_percent)}
                     </span>
-                    {memPct != null && pctBar(memPct, memTone)}
-                  </td>
-                  <td className="mono muted">
-                    {c.net_rx_bytes != null || c.net_tx_bytes != null
-                      ? `${formatBytes(c.net_rx_bytes ?? 0)} / ${formatBytes(c.net_tx_bytes ?? 0)}`
-                      : "—"}
-                  </td>
-                  <td className="mono muted">
-                    {c.block_read_bytes != null || c.block_write_bytes != null
-                      ? `R ${formatBytes(c.block_read_bytes ?? 0)} · W ${formatBytes(c.block_write_bytes ?? 0)}`
-                      : "—"}
-                  </td>
-                  <td className="mono">{c.pids ?? "—"}</td>
-                  <td className="muted mono ports-cell">
-                    {(c.ports && c.ports.length > 0) ? c.ports.join(", ") : "—"}
-                  </td>
-                </tr>
+                    <span className="ct-mem">
+                      <span className="ct-label">RAM </span>
+                      {bytes(c.mem_used_bytes)}
+                      {c.mem_percent != null && <small>{percentage(c.mem_percent)}</small>}
+                    </span>
+                    <span className="ct-restarts">
+                      <span className="ct-label">Genstarter </span>
+                      {c.restart_count?.toLocaleString("da-DK") ?? "—"}
+                    </span>
+                    <ChevronDown className="ct-arrow" size={16} aria-hidden />
+                  </button>
+                  {expanded && <Details container={c} />}
+                </li>
               );
             })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </ul>
+        </>
+      ) : (
+        <p className="ct-empty muted">
+          {!total
+            ? "Ingen containere registreret."
+            : filter === "issues" && !query
+              ? "Ingen registrerede containerfejl."
+              : "Ingen containere matcher dit filter."}
+        </p>
+      )}
+      <footer className="ct-footer">
+        <span aria-live="polite">
+          {rows.length ? start + 1 + "–" + (start + visible.length) + " af " + rows.length : "0 resultater"}
+        </span>
+        {pages > 1 && (
+          <div>
+            <button
+              type="button"
+              disabled={current === 0}
+              onClick={() => goTo(current - 1)}
+              aria-label="Forrige side"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span>
+              {current + 1} / {pages}
+            </span>
+            <button
+              type="button"
+              disabled={current >= pages - 1}
+              onClick={() => goTo(current + 1)}
+              aria-label="Næste side"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+      </footer>
+    </section>
   );
 }

@@ -1,53 +1,75 @@
-import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation, Link } from "react-router-dom";
+import { Bell, ChartNoAxesCombined, LayoutGrid, LogOut, Monitor, RadioTower } from "lucide-react";
+import { ThemeToggle, Wordmark } from "./components/Controls";
+import { logout } from "./auth/session";
 import AlertsPage from "./pages/AlertsPage";
 import ChecksPage from "./pages/ChecksPage";
 import ComparePage from "./pages/ComparePage";
 import OverviewPage from "./pages/OverviewPage";
 import ServerPage from "./pages/ServerPage";
-import WallPage from "./pages/WallPage";
+
+const sections = [
+  ["/", LayoutGrid, "Overblik"],
+  ["/compare", ChartNoAxesCombined, "Sammenlign"],
+  ["/checks", RadioTower, "Tjenester"],
+  ["/alerts", Bell, "Alarmer"],
+] as const;
 
 export default function App() {
   const { pathname } = useLocation();
-  const isWall = pathname === "/wall";
-
-  if (isWall) {
+  if (pathname === "/wall")
     return (
-      <Routes>
-        <Route path="/wall" element={<WallPage />} />
-      </Routes>
+      <main>
+        <OverviewPage wall />
+      </main>
     );
-  }
-
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand-block">
-          <a className="brand" href="/">
-            OfficeLab
-          </a>
-          <p className="tagline">Cluster monitor</p>
+    <>
+      <a className="skip" href="#content">
+        Gå til indhold
+      </a>
+      <header className="mast">
+        <div className="shell">
+          <Link to="/" aria-label="OfficeLab">
+            <Wordmark />
+          </Link>
+          <nav aria-label="Hovedmenu">
+            {sections.map(([path, Icon, label]) => (
+              <NavLink
+                key={path}
+                to={path}
+                end={path === "/"}
+                className={({ isActive }) =>
+                  isActive || (path === "/" && pathname.startsWith("/servers/")) ? "active" : ""
+                }
+              >
+                <Icon />
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="tools">
+            <Link to="/wall" className="button" aria-label="Åbn storskærm" title="Storskærm">
+              <Monitor />
+              <span>Storskærm</span>
+            </Link>
+            <ThemeToggle />
+            <button className="icon-btn" onClick={logout} title="Log ud" aria-label="Log ud">
+              <LogOut />
+            </button>
+          </div>
         </div>
-        <nav className="nav">
-          <NavLink to="/" end>
-            Servere
-          </NavLink>
-          <NavLink to="/checks">Checks</NavLink>
-          <NavLink to="/alerts">Alerts</NavLink>
-          <NavLink to="/compare">Sammenlign</NavLink>
-          <NavLink to="/wall">Wall</NavLink>
-        </nav>
       </header>
-      <main className="main">
+      <main className="shell main" id="content">
         <Routes>
           <Route path="/" element={<OverviewPage />} />
           <Route path="/servers/:id" element={<ServerPage />} />
           <Route path="/checks" element={<ChecksPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/compare" element={<ComparePage />} />
-          <Route path="/wall" element={<WallPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-    </div>
+    </>
   );
 }

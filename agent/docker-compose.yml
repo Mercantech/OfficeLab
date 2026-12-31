@@ -7,8 +7,8 @@ services:
     pull_policy: ${AGENT_PULL_POLICY:-always}
     environment:
       HUB_URL: ${HUB_URL:-http://host.docker.internal:8000}
-      AGENT_API_KEY: ${AGENT_API_KEY:-change_me_agent_key}
-      SERVER_ID: ${SERVER_ID:-server-1}
+      AGENT_API_KEY: ${AGENT_API_KEY:?Set a unique agent key for this server}
+      SERVER_ID: ${SERVER_ID:?Set the server ID registered at the hub}
       DISPLAY_NAME: ${DISPLAY_NAME:-}
       INTERVAL_SECONDS: ${INTERVAL_SECONDS:-15}
       PROC_ROOT: ${PROC_ROOT:-/host/proc}
@@ -16,14 +16,17 @@ services:
       SYS_ROOT: ${SYS_ROOT:-/host/sys}
       COLLECT_DOCKER: ${COLLECT_DOCKER:-true}
       DOCKER_SOCK: ${DOCKER_SOCK:-/var/run/docker.sock}
-    pid: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     labels:
       - com.centurylinklabs.watchtower.enable=true
       - com.centurylinklabs.watchtower.scope=officelab-agent
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
-      - /:/host:ro
+      - /etc/hostname:/host/etc/hostname:ro
+      - /etc/os-release:/host/etc/os-release:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
     restart: unless-stopped
 

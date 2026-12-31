@@ -27,7 +27,11 @@ services:
       API_HOST: ${API_HOST:-0.0.0.0}
       API_PORT: ${API_PORT:-8000}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3001}
-      AGENT_API_KEY: ${AGENT_API_KEY:-change_me_agent_key}
+      AUTH_ISSUER: ${AUTH_ISSUER:-https://auth.mercantec.tech}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-mercantec-apps}
+      JWKS_URI: ${JWKS_URI:-https://auth.mercantec.tech/.well-known/jwks.json}
+      AUTH_ALLOWED_SUBS: ${AUTH_ALLOWED_SUBS:?Set AUTH_ALLOWED_SUBS}
+      AGENT_KEYS_JSON: ${AGENT_KEYS_JSON:?Set AGENT_KEYS_JSON}
       OFFLINE_TIMEOUT_SECONDS: ${OFFLINE_TIMEOUT_SECONDS:-45}
       METRIC_RETENTION_DAYS: ${METRIC_RETENTION_DAYS:-30}
       ALERT_CPU_PERCENT: ${ALERT_CPU_PERCENT:-90}
@@ -74,6 +78,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
+        VITE_AUTH_CLIENT_ID: ${VITE_AUTH_CLIENT_ID:-officelab}
         VITE_API_URL: ${VITE_API_URL:-}
     ports:
       - "${FRONTEND_PORT:-3001}:80"

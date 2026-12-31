@@ -5,8 +5,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     hub_url: str = "http://localhost:8000"
-    agent_api_key: str = "change_me_agent_key"
-    server_id: str = "server-1"
+    agent_api_key: str = ""
+    server_id: str = ""
     display_name: str = ""
     interval_seconds: int = 15
     proc_root: str = "/proc"

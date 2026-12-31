@@ -8,18 +8,18 @@ export const SERIES_META: Record<
   SeriesKey,
   { label: string; color: string; unit: string; maxHint?: number }
 > = {
-  cpu_percent: { label: "CPU", color: "#7dcea0", unit: "%", maxHint: 100 },
-  ram_percent: { label: "RAM", color: "#f0c674", unit: "%", maxHint: 100 },
-  disk_percent: { label: "Disk", color: "#7eb6ff", unit: "%", maxHint: 100 },
-  load_1: { label: "Load", color: "#c9a0ff", unit: "" },
+  cpu_percent: { label: "CPU", color: "var(--accent)", unit: "%", maxHint: 100 },
+  ram_percent: { label: "RAM", color: "var(--violet)", unit: "%", maxHint: 100 },
+  disk_percent: { label: "Disk", color: "var(--teal)", unit: "%", maxHint: 100 },
+  load_1: { label: "Belastning", color: "var(--warn)", unit: "" },
 };
 
 export function downsample<T>(points: T[], maxPoints = 180): T[] {
   if (points.length <= maxPoints) return points;
-  const step = points.length / maxPoints;
+
   const out: T[] = [];
   for (let i = 0; i < maxPoints; i++) {
-    out.push(points[Math.min(points.length - 1, Math.floor(i * step))]);
+    out.push(points[Math.min(points.length - 1, Math.round(i * (points.length - 1) / (maxPoints - 1)))]);
   }
   return out;
 }

@@ -1,219 +1,323 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  fetchHistory,
-  fetchServer,
-  type DowntimeInterval,
-  type HistoryPoint,
-  type ServerSummary,
-} from "../api/client";
-import Meter from "../components/Meter";
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowUpRight,
+  Boxes,
+  ChevronDown,
+  Clock3,
+  Cpu,
+  HardDrive,
+  MemoryStick,
+  Network,
+  RefreshCw,
+  Thermometer,
+  type LucideIcon,
+} from "lucide-react";
+import { fetchHistory, fetchServer, type ServerSummary } from "../api/client";
+import ContainerTable, { isContainerIssue } from "../components/ContainerTable";
+import { RangeSelect } from "../components/Controls";
 import MetricsChart from "../components/MetricsChart";
-import ContainerTable from "../components/ContainerTable";
+import { usePolling } from "../usePolling";
 import type { ChartRange } from "../utils/charts";
 import { formatBytes, formatCpuPower, formatUptime, serverLabel } from "../utils/format";
+import "../server.css";
 
-const POLL_MS = 5000;
-const RANGES: ChartRange[] = ["1h", "6h", "24h", "7d", "30d"];
+const decimal = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 1 });
+const load = new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function Usage({
+  icon: Icon,
+  label,
+  value,
+  detail,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value?: number;
+  detail: string;
+}) {
+  const high = value != null && value >= 90;
+  return (
+    <div className="sd-stat" data-high={high}>
+      <span>
+        <Icon size={16} aria-hidden />
+        {label}
+      </span>
+      <strong>{value == null ? "—" : decimal.format(value) + " %"}</strong>
+      <small>{detail}</small>
+      {value != null && (
+        <div className="sd-track" aria-hidden>
+          <div style={{ width: Math.min(Math.max(value, 0), 100) + "%" }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ServerStats({ server }: { server: ServerSummary }) {
+  const { latest: m, hardware, container_running: running, container_count: total } = server;
+  const issues = server.containers.filter(isContainerIssue).length;
+  const available = m?.disks.find((d) => d.mount === "/")?.available_bytes;
+  const disk =
+    available != null
+      ? formatBytes(available) + " ledig"
+      : m?.disk_total_bytes
+        ? formatBytes(m.disk_used_bytes) + " af " + formatBytes(m.disk_total_bytes)
+        : "—";
+
+  return (
+    <section className="panel sd-stats" aria-label="Seneste måling">
+      <Usage
+        label="CPU"
+        icon={Cpu}
+        value={m?.cpu_percent}
+        detail={hardware?.cpu_cores_logical ? hardware.cpu_cores_logical + " logiske kerner" : "—"}
+      />
+      <Usage
+        label="RAM"
+        icon={MemoryStick}
+        value={m?.ram_total_bytes ? m.ram_percent : undefined}
+        detail={
+          m?.ram_total_bytes ? formatBytes(m.ram_used_bytes) + " af " + formatBytes(m.ram_total_bytes) : "—"
+        }
+      />
+      <Usage
+        label="Disk"
+        icon={HardDrive}
+        value={m?.disk_total_bytes ? m.disk_percent : undefined}
+        detail={disk}
+      />
+      <Link to={issues ? "?filter=issues#containers" : "#containers"} className="sd-stat sd-docker">
+        <span>
+          <Boxes size={16} aria-hidden />
+          Docker
+          <ArrowDownLeft size={15} aria-hidden />
+        </span>
+        <strong>
+          {running}
+          <span> / {total}</span>
+        </strong>
+        <small className={issues ? "sd-danger" : ""}>
+          {issues ? issues + " med fejl" : total ? "Kørende containere" : "Ingen registreret"}
+        </small>
+      </Link>
+    </section>
+  );
+}
+
+function SystemInfo({ server }: { server: ServerSummary }) {
+  const { hardware, latest: m } = server;
+  const facts = [
+    ["Værtsnavn", server.hostname],
+    ["Server-ID", server.id],
+    ["OS", hardware?.os_name],
+    ["CPU", hardware?.cpu_model],
+    ["Kapacitet", formatCpuPower(hardware)],
+    ["Belastning 1 / 5 / 15 min.", m && [m.load_1, m.load_5, m.load_15].map(load.format).join(" · ")],
+    [
+      "Disk i brug",
+      m?.disk_total_bytes ? formatBytes(m.disk_used_bytes) + " af " + formatBytes(m.disk_total_bytes) : null,
+    ],
+    ["Netværk ind / ud", m && formatBytes(m.net_rx_bytes) + " / " + formatBytes(m.net_tx_bytes)],
+  ];
+  return (
+    <section className="panel sd-info">
+      <h2>System</h2>
+      <dl>
+        {facts.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value || "—"}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function HostDetails({ server }: { server: ServerSummary }) {
+  const { net_interfaces: nics = [], temperatures = [], gpus = [] } = server.host_extras ?? {};
+  if (!nics.length && !temperatures.length && !gpus.length) return null;
+  return (
+    <div className="sd-more">
+      {!!nics.length && (
+        <details className="panel">
+          <summary>
+            <Network size={16} />
+            Netværkskort <span>{nics.length}</span>
+            <ChevronDown size={16} />
+          </summary>
+          <table>
+            <thead>
+              <tr>
+                <th>Navn</th>
+                <th>
+                  <ArrowDownLeft size={13} /> Ind
+                </th>
+                <th>
+                  <ArrowUpRight size={13} /> Ud
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...nics]
+                .sort((a, b) => b.rx_bytes + b.tx_bytes - a.rx_bytes - a.tx_bytes)
+                .map((n) => (
+                  <tr key={n.name}>
+                    <th scope="row">{n.name}</th>
+                    <td>{formatBytes(n.rx_bytes)}</td>
+                    <td>{formatBytes(n.tx_bytes)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+      {(!!temperatures.length || !!gpus.length) && (
+        <details className="panel">
+          <summary>
+            <Thermometer size={16} />
+            Sensorer og GPU <span>{temperatures.length + gpus.length}</span>
+            <ChevronDown size={16} />
+          </summary>
+          <dl>
+            {gpus.map((gpu, index) => (
+              <div key={index}>
+                <dt>{gpu.name}</dt>
+                <dd>
+                  {[
+                    gpu.util_percent != null && decimal.format(gpu.util_percent) + " %",
+                    gpu.temp_c != null && decimal.format(gpu.temp_c) + " °C",
+                    gpu.mem_used_mb != null &&
+                      gpu.mem_total_mb != null &&
+                      decimal.format(gpu.mem_used_mb) + " / " + decimal.format(gpu.mem_total_mb) + " MB",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </dd>
+              </div>
+            ))}
+            {temperatures.map((t, i) => (
+              <div key={t.label + i}>
+                <dt>{t.label}</dt>
+                <dd>{decimal.format(t.celsius)} °C</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function ServerDetails({ id }: { id: string }) {
+  const [range, setRange] = useState<ChartRange>("1h");
+  const detail = usePolling(useCallback(() => fetchServer(id), [id]));
+  const history = usePolling(
+    useCallback(() => fetchHistory(id, range), [id, range]),
+    30000,
+  );
+  const server = detail.data;
+  const series = history.data?.range === range ? history.data : null;
+  const waiting = detail.pending || history.pending;
+
+  return (
+    <div className="sd">
+      <div className="sd-tools">
+        <Link to="/" className="sd-back">
+          <ArrowLeft size={16} /> Alle servere
+        </Link>
+        <div className="sd-refresh">
+          {server?.last_seen_at && (
+            <time dateTime={server.last_seen_at}>
+              <span>Senest set </span>
+              {new Date(server.last_seen_at).toLocaleString("da-DK")}
+            </time>
+          )}
+          <button
+            type="button"
+            className="button"
+            aria-label="Opdatér server og historik"
+            title="Opdatér"
+            onClick={() => {
+              detail.refresh();
+              history.refresh();
+            }}
+            disabled={waiting}
+          >
+            <RefreshCw size={15} aria-hidden />
+          </button>
+        </div>
+      </div>
+      {detail.error && (
+        <p className="sd-error" role="alert">
+          {server ? "Opdateringen mislykkedes. Seneste måling vises." : "Serveren kunne ikke hentes."}
+        </p>
+      )}
+      {!server && !detail.error && (
+        <p className="panel sd-loading" role="status">
+          Henter server …
+        </p>
+      )}
+      {server && (
+        <>
+          <div className="sd-title">
+            <h1 className="page-title">{serverLabel(server)}</h1>
+            <span className="sd-state" data-online={server.online && !detail.error}>
+              {detail.error ? "Ukendt" : server.online ? "Online" : "Offline"}
+            </span>
+            {server.latest && (
+              <span className="sd-uptime">
+                <Clock3 size={15} />
+                Oppetid {formatUptime(server.latest.uptime_seconds)}
+              </span>
+            )}
+          </div>
+          <ServerStats server={server} />
+          <div className="sd-graph-tools">
+            <h2>Historik</h2>
+            <RangeSelect value={range} onChange={setRange} />
+          </div>
+          {history.error && (
+            <p className="sd-error" role="alert">
+              {series
+                ? "Historikken kunne ikke opdateres. Seneste målinger vises."
+                : "Historikken kunne ikke hentes."}
+            </p>
+          )}
+          <div className="sd-graph">
+            <div className="sd-chart" aria-busy={history.pending}>
+              {!series && !history.error ? (
+                <p className="panel sd-loading" role="status">
+                  Henter historik …
+                </p>
+              ) : (
+                <MetricsChart
+                  title="Ressourceforbrug"
+                  points={series?.points ?? []}
+                  range={range}
+                  downtime={series?.downtime ?? []}
+                  height={200}
+                />
+              )}
+            </div>
+            <SystemInfo server={server} />
+          </div>
+          <HostDetails server={server} />
+          <ContainerTable
+            containers={server.containers}
+            running={server.container_running}
+            total={server.container_count}
+          />
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function ServerPage() {
   const { id = "" } = useParams();
-  const [server, setServer] = useState<ServerSummary | null>(null);
-  const [points, setPoints] = useState<HistoryPoint[]>([]);
-  const [downtime, setDowntime] = useState<DowntimeInterval[]>([]);
-  const [range, setRange] = useState<ChartRange>("1h");
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      try {
-        const [detail, history] = await Promise.all([fetchServer(id), fetchHistory(id, range)]);
-        if (!cancelled) {
-          setServer(detail);
-          setPoints(history.points);
-          setDowntime(history.downtime || []);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Kunne ikke hente server");
-        }
-      }
-    }
-
-    load();
-    const timer = window.setInterval(load, POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [id, range]);
-
-  const latest = server?.latest;
-  const hw = server?.hardware;
-  const extras = server?.host_extras;
-  const cpuPower = formatCpuPower(hw);
-
-  return (
-    <section className="page">
-      <Link className="back" to="/">
-        ← Alle servere
-      </Link>
-      {error && <p className="error">{error}</p>}
-      {server && (
-        <>
-          <div className="page-intro detail-intro">
-            <div>
-              <div className="title-row">
-                <span className={`status-dot ${server.online ? "on" : "off"}`} />
-                <h1>{serverLabel(server)}</h1>
-                <span className={`status-chip ${server.online ? "on" : "off"}`}>
-                  {server.online ? "online" : "offline"}
-                </span>
-              </div>
-              <p className="muted mono">
-                {server.id} · {server.hostname}
-              </p>
-              {hw?.cpu_model && <p className="hw-model">{hw.cpu_model}</p>}
-              {(cpuPower || hw?.os_name) && (
-                <p className="hw-meta muted">{[cpuPower, hw?.os_name].filter(Boolean).join(" · ")}</p>
-              )}
-            </div>
-            {latest && (
-              <div className="detail-side">
-                <p className="uptime-lg">Uptime {formatUptime(latest.uptime_seconds)}</p>
-                <p className="muted mono">
-                  Load {latest.load_1.toFixed(2)} · {server.container_running}/{server.container_count} ctr
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="range-bar">
-            <span className="muted">Periode</span>
-            <div className="range-tabs">
-              {RANGES.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={r === range ? "active" : ""}
-                  onClick={() => setRange(r)}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <MetricsChart points={points} range={range} downtime={downtime} title="Live historik" />
-
-          {latest && (
-            <div className="detail-meters">
-              <Meter
-                large
-                label="CPU"
-                value={latest.cpu_percent}
-                detail={cpuPower ?? undefined}
-              />
-              <Meter
-                large
-                label="RAM"
-                value={latest.ram_percent}
-                detail={`${formatBytes(latest.ram_used_bytes)} / ${formatBytes(latest.ram_total_bytes)}`}
-              />
-              <Meter
-                large
-                label="Disk"
-                value={latest.disk_percent}
-                detail={`${formatBytes(latest.disk_used_bytes)} / ${formatBytes(latest.disk_total_bytes)}`}
-              />
-              <div className="stat-block">
-                <span className="muted">Net RX / TX</span>
-                <p className="mono">
-                  {formatBytes(latest.net_rx_bytes)} / {formatBytes(latest.net_tx_bytes)}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {!!server.containers?.length && (
-            <ContainerTable
-              containers={server.containers}
-              running={server.container_running}
-              total={server.container_count}
-            />
-          )}
-
-          {(!!extras?.temperatures?.length || !!extras?.gpus?.length) && (
-            <div className="focus-grid">
-              {!!extras?.temperatures?.length && (
-                <div className="panel">
-                  <h2>Temperaturer</h2>
-                  <div className="chip-grid">
-                    {extras.temperatures.map((t) => (
-                      <div key={t.label} className="stat-block">
-                        <span className="muted">{t.label}</span>
-                        <p className="mono">{t.celsius.toFixed(1)}°C</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {!!extras?.gpus?.length && (
-                <div className="panel">
-                  <h2>GPU</h2>
-                  <div className="chip-grid">
-                    {extras.gpus.map((g) => (
-                      <div key={g.name} className="stat-block">
-                        <span className="muted">{g.name}</span>
-                        <p className="mono">
-                          {g.util_percent != null ? `${g.util_percent.toFixed(0)}%` : "—"}
-                          {g.temp_c != null ? ` · ${g.temp_c.toFixed(0)}°C` : ""}
-                        </p>
-                        {g.mem_used_mb != null && g.mem_total_mb != null && (
-                          <p className="muted mono">
-                            {g.mem_used_mb.toFixed(0)} / {g.mem_total_mb.toFixed(0)} MB
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {!!extras?.net_interfaces?.length && (
-            <div className="panel">
-              <h2>Netværk</h2>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Interface</th>
-                      <th>RX</th>
-                      <th>TX</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...extras.net_interfaces]
-                      .sort((a, b) => b.rx_bytes + b.tx_bytes - (a.rx_bytes + a.tx_bytes))
-                      .map((n) => (
-                        <tr key={n.name}>
-                          <td className="mono">{n.name}</td>
-                          <td>{formatBytes(n.rx_bytes)}</td>
-                          <td>{formatBytes(n.tx_bytes)}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-    </section>
-  );
+  return <ServerDetails key={id} id={id} />;
 }

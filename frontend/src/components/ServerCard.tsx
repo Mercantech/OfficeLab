@@ -1,111 +1,131 @@
+import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowUpRight,
+  Boxes,
+  Clock3,
+  Cloud,
+  Cpu,
+  HardDrive,
+  Laptop,
+  MemoryStick,
+  Server,
+} from "lucide-react";
 import type { ServerSummary } from "../api/client";
-import { formatBytes, formatCpuPower, formatUptime, serverLabel } from "../utils/format";
-import { toneForPercent } from "../utils/charts";
-import Meter from "./Meter";
+import { formatBytes, serverLabel, formatUptime } from "../utils/format";
+import { decimal, stamp } from "./Controls";
+import { isContainerIssue } from "./ContainerTable";
 
-type Props = {
-  server: ServerSummary;
-};
+const order = ["mainhost", "mags-laptop", "bigmachine"];
+export function byHost(a: ServerSummary, b: ServerSummary) {
+  return order.indexOf(a.id) - order.indexOf(b.id) || serverLabel(a).localeCompare(serverLabel(b));
+}
+export function lineColor(id: string) {
+  return ["var(--accent)", "var(--violet)", "var(--teal)"][order.indexOf(id)] ?? "var(--muted)";
+}
+export const detailPath = (s: ServerSummary) => "/servers/" + encodeURIComponent(s.id);
+export const problemPath = (s: ServerSummary) => detailPath(s) + "?filter=issues#containers";
+export const freeDisk = (s: ServerSummary) => s.latest?.disks.find((d) => d.mount === "/")?.available_bytes;
 
-export default function ServerCard({ server }: Props) {
-  const latest = server.latest;
-  const hw = server.hardware;
-  const extras = server.host_extras;
-  const cpuPower = formatCpuPower(hw);
-  const maxTemp = extras?.temperatures?.length
-    ? Math.max(...extras.temperatures.map((t) => t.celsius))
-    : null;
-  const gpu = extras?.gpus?.[0];
-  const hot =
-    !!latest &&
-    (latest.cpu_percent >= 90 || latest.ram_percent >= 90 || latest.disk_percent >= 90);
-
+function Usage({
+  label,
+  value,
+  info,
+  icon: Icon,
+}: {
+  label: string;
+  value?: number;
+  info: string;
+  icon: typeof Cpu;
+}) {
+  const high = value != null && value >= 90;
   return (
-    <Link
-      className={`server-card ${server.online ? "" : "is-offline"} ${hot ? "is-hot" : ""}`}
-      to={`/servers/${encodeURIComponent(server.id)}`}
-    >
-      <div className="server-card-top">
-        <span className={`status-dot ${server.online ? "on" : "off"}`} />
-        <div className="server-card-title">
-          <div className="title-line">
-            <h2>{serverLabel(server)}</h2>
-            <span className={`status-chip ${server.online ? "on" : "off"}`}>
-              {server.online ? "online" : "offline"}
-            </span>
-          </div>
-          <p className="muted mono">{server.hostname}</p>
+    <div className={"host-usage" + (high ? " high" : "")}>
+      <span>
+        <Icon />
+        {label}
+      </span>
+      <div>
+        <div className="track">
+          <div style={{ width: Math.min(value ?? 0, 100) + "%" }} />
         </div>
+        <small>{info}</small>
       </div>
+      <strong>{value == null ? "—" : decimal(value) + " %"}</strong>
+    </div>
+  );
+}
 
-      {latest ? (
-        <>
-          <div className="hero-metrics">
-            <div className={`hero-metric tone-text-${toneForPercent(latest.cpu_percent)}`}>
-              <span className="muted">CPU</span>
-              <strong>{latest.cpu_percent.toFixed(0)}%</strong>
-            </div>
-            <div className={`hero-metric tone-text-${toneForPercent(latest.ram_percent)}`}>
-              <span className="muted">RAM</span>
-              <strong>{latest.ram_percent.toFixed(0)}%</strong>
-            </div>
-            <div className={`hero-metric tone-text-${toneForPercent(latest.disk_percent)}`}>
-              <span className="muted">Disk</span>
-              <strong>{latest.disk_percent.toFixed(0)}%</strong>
-            </div>
+export default function ServerCard({ server: s }: { server: ServerSummary }) {
+  const m = s.latest;
+  const Icon = s.id === "mags-laptop" ? Laptop : s.id === "mainhost" ? Cloud : Server;
+  const issues = s.containers.filter(isContainerIssue).length;
+  const free = freeDisk(s);
+  const threads = s.hardware?.cpu_cores_logical;
+  return (
+    <article
+      className={"panel host-card" + (s.online ? "" : " offline")}
+      style={{ "--host": lineColor(s.id) } as CSSProperties}
+    >
+      <Link to={detailPath(s)} className="host-details">
+        <div className="host-head">
+          <span className="host-icon">
+            <Icon size={22} />
+          </span>
+          <div>
+            <h2>
+              {serverLabel(s)} <ArrowUpRight size={15} />
+            </h2>
+            <div className="host-os">{s.hardware?.os_name || s.hostname}</div>
           </div>
-
-          {hw?.cpu_model && <p className="hw-model">{hw.cpu_model}</p>}
-          <p className="hw-meta muted">
-            {[
-              cpuPower,
-              hw?.ram_total_bytes ? formatBytes(hw.ram_total_bytes) + " RAM" : null,
-              formatUptime(latest.uptime_seconds) + " up",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-
-          <div className="badge-row">
-            <span className="badge">
-              {server.container_running}/{server.container_count} ctr
-            </span>
-            {(() => {
-              const top = [...(server.containers || [])]
-                .filter((c) => c.state === "running" && c.cpu_percent != null)
-                .sort((a, b) => (b.cpu_percent ?? 0) - (a.cpu_percent ?? 0))[0];
-              return top ? (
-                <span className="badge" title={top.name}>
-                  top {top.name.slice(0, 14)} {top.cpu_percent!.toFixed(0)}%
-                </span>
-              ) : null;
-            })()}
-            {maxTemp != null && <span className="badge">{maxTemp.toFixed(0)}°C</span>}
-            {gpu && (
-              <span className="badge">
-                GPU {gpu.util_percent != null ? `${gpu.util_percent.toFixed(0)}%` : "·"}
-              </span>
-            )}
-            {hw?.disk_total_bytes != null && (
-              <span className="badge">{formatBytes(hw.disk_total_bytes)}</span>
-            )}
-          </div>
-
-          <Meter
-            label="RAM detail"
-            value={latest.ram_percent}
-            detail={`${formatBytes(latest.ram_used_bytes)} / ${formatBytes(latest.ram_total_bytes)}`}
+          <span className={"pill " + (s.online ? "good" : "bad")}>
+            <i />
+            {s.online ? "Online" : "Offline"}
+          </span>
+        </div>
+        <div className="host-bars">
+          <Usage label="CPU" icon={Cpu} value={m?.cpu_percent} info={threads ? threads + " tråde" : "—"} />
+          <Usage
+            label="RAM"
+            icon={MemoryStick}
+            value={m?.ram_total_bytes ? m.ram_percent : undefined}
+            info={
+              m?.ram_total_bytes
+                ? formatBytes(m.ram_used_bytes) + " af " + formatBytes(m.ram_total_bytes)
+                : "—"
+            }
           />
-          <Meter
-            label="Disk detail"
-            value={latest.disk_percent}
-            detail={`${formatBytes(latest.disk_used_bytes)} / ${formatBytes(latest.disk_total_bytes)}`}
+          <Usage
+            label="Disk"
+            icon={HardDrive}
+            value={m?.disk_total_bytes ? m.disk_percent : undefined}
+            info={
+              free != null
+                ? formatBytes(free) + " ledig"
+                : m?.disk_total_bytes
+                  ? formatBytes(m.disk_used_bytes) + " af " + formatBytes(m.disk_total_bytes)
+                  : "—"
+            }
           />
-        </>
-      ) : (
-        <p className="muted">Ingen metrics endnu</p>
-      )}
-    </Link>
+        </div>
+      </Link>
+      <div className="host-foot">
+        <Link to={issues ? problemPath(s) : detailPath(s) + "#containers"} title="Vis containere">
+          <Boxes />
+          {s.container_running}/{s.container_count}
+          {issues > 0 && <b className="issue-count">{issues} fejl</b>}
+        </Link>
+        <span title={s.online ? "Oppetid" : "Senest set"}>
+          <Clock3 />
+          {!s.online
+            ? s.last_seen_at
+              ? stamp(s.last_seen_at)
+              : "Ingen måling"
+            : m
+              ? formatUptime(m.uptime_seconds)
+              : "—"}
+        </span>
+      </div>
+    </article>
   );
 }

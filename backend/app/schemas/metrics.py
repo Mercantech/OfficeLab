@@ -5,8 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class DiskMetric(BaseModel):
     mount: str
-    used_bytes: int
-    total_bytes: int
+    available_bytes: int | None = Field(default=None, ge=0)
+    used_bytes: int = Field(ge=0)
+    total_bytes: int = Field(ge=0)
 
 
 class ContainerInfo(BaseModel):
@@ -68,21 +69,23 @@ class HostExtras(BaseModel):
 
 
 class IngestPayload(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     server_id: str = Field(min_length=1, max_length=128)
     hostname: str = Field(min_length=1, max_length=255)
     display_name: str | None = None
     collected_at: datetime | None = None
-    cpu_percent: float = 0.0
-    ram_used_bytes: int = 0
-    ram_total_bytes: int = 0
-    disk_used_bytes: int = 0
-    disk_total_bytes: int = 0
+    cpu_percent: float = Field(default=0, ge=0, le=100)
+    ram_used_bytes: int = Field(default=0, ge=0, le=2**63-1)
+    ram_total_bytes: int = Field(default=0, ge=0, le=2**63-1)
+    disk_used_bytes: int = Field(default=0, ge=0, le=2**63-1)
+    disk_total_bytes: int = Field(default=0, ge=0, le=2**63-1)
     load_1: float = 0.0
     load_5: float = 0.0
     load_15: float = 0.0
-    uptime_seconds: int = 0
-    net_rx_bytes: int = 0
-    net_tx_bytes: int = 0
+    uptime_seconds: int = Field(default=0, ge=0, le=2**63-1)
+    net_rx_bytes: int = Field(default=0, ge=0, le=2**63-1)
+    net_tx_bytes: int = Field(default=0, ge=0, le=2**63-1)
     disks: list[DiskMetric] = Field(default_factory=list)
     cpu_model: str | None = None
     cpu_cores_physical: int | None = None

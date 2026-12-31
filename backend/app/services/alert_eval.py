@@ -54,6 +54,12 @@ def evaluate_alerts() -> list[str]:
             latest = server.latest
             if latest is None:
                 continue
+            broken = [c for c in server.containers if c.state in {"restarting", "dead"}
+                      or "(unhealthy)" in c.status.lower()]
+            if broken:
+                msg = f"**{label}** · {len(broken)} containerfejl · " + ", ".join(c.name for c in broken[:3])
+                if _should_alert(db, server.id, "container", msg):
+                    messages.append(msg)
             checks = [
                 ("cpu", latest.cpu_percent, settings.alert_cpu_percent, f"CPU {latest.cpu_percent:.0f}%"),
                 ("ram", latest.ram_percent, settings.alert_ram_percent, f"RAM {latest.ram_percent:.0f}%"),
@@ -61,7 +67,7 @@ def evaluate_alerts() -> list[str]:
             ]
             for kind, value, threshold, detail in checks:
                 if value >= threshold:
-                    msg = f"⚠️ **{label}** {detail} (threshold {threshold:.0f}%)"
+                    msg = f"⚠️ **{label}** {detail} (grænse {threshold:.0f}%)"
                     if _should_alert(db, server.id, kind, msg):
                         messages.append(msg)
     except Exception:

@@ -1,10 +1,10 @@
 export function formatBytes(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let value = n;
   for (const unit of units) {
     if (value < 1024 || unit === units[units.length - 1]) {
-      const digits = value >= 10 || unit === "B" ? 0 : 1;
-      return `${value.toFixed(digits)} ${unit}`;
+      const digits = value >= 1000 || unit === "B" ? 0 : 1;
+      return `${value.toLocaleString("da-DK", { maximumFractionDigits: digits })} ${unit}`;
     }
     value /= 1024;
   }
@@ -16,9 +16,9 @@ export function formatUptime(seconds: number): string {
   const days = Math.floor(s / 86400);
   const hours = Math.floor((s % 86400) / 3600);
   const minutes = Math.floor((s % 3600) / 60);
-  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+  if (days > 0) return `${days} d ${hours} t`;
+  if (hours > 0) return `${hours} t ${minutes} min`;
+  return `${minutes} min`;
 }
 
 export function formatCpuPower(hardware: {
@@ -30,14 +30,14 @@ export function formatCpuPower(hardware: {
   const parts: string[] = [];
   if (hardware.cpu_cores_physical && hardware.cpu_cores_logical) {
     if (hardware.cpu_cores_physical === hardware.cpu_cores_logical) {
-      parts.push(`${hardware.cpu_cores_logical} cores`);
+      parts.push(`${hardware.cpu_cores_logical} kerner`);
     } else {
       parts.push(`${hardware.cpu_cores_physical}c / ${hardware.cpu_cores_logical}t`);
     }
   } else if (hardware.cpu_cores_logical) {
-    parts.push(`${hardware.cpu_cores_logical} cores`);
+    parts.push(`${hardware.cpu_cores_logical} kerner`);
   } else if (hardware.cpu_cores_physical) {
-    parts.push(`${hardware.cpu_cores_physical} cores`);
+    parts.push(`${hardware.cpu_cores_physical} kerner`);
   }
   if (hardware.cpu_freq_mhz && hardware.cpu_freq_mhz > 0) {
     const ghz = hardware.cpu_freq_mhz / 1000;

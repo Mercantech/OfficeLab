@@ -88,7 +88,7 @@ def _run_one(db: Session, check: ServiceCheck) -> None:
     status_code: int | None = None
     error: str | None = None
     try:
-        with httpx.Client(timeout=10.0, follow_redirects=True) as client:
+        with httpx.Client(timeout=8.0, follow_redirects=True, headers={"User-Agent": "OfficeLab/1.0 (+https://office.mercantec.tech)"}) as client:
             response = client.get(check.url)
             status_code = response.status_code
             ok = 200 <= response.status_code < 400
@@ -110,7 +110,6 @@ def _run_one(db: Session, check: ServiceCheck) -> None:
 
 
 def list_checks(db: Session) -> list[ServiceCheckLatest]:
-    sync_checks_from_env(db)
     checks = list(db.scalars(select(ServiceCheck).order_by(ServiceCheck.name)).all())
     out: list[ServiceCheckLatest] = []
     for check in checks:

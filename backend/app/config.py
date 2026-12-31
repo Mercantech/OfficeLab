@@ -1,10 +1,12 @@
 from urllib.parse import quote_plus
+from uuid import UUID
 
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     database_url: str = "postgresql+psycopg://officelab:change_me_strong@localhost:5432/officelab"
     postgres_user: str = ""
@@ -15,7 +17,11 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     cors_origins: str = "http://localhost:5173,http://localhost:3001"
-    agent_api_key: str = "change_me_agent_key"
+    auth_issuer: str = "https://auth.mercantec.tech"
+    auth_audience: str = "mercantec-apps"
+    jwks_uri: str = "https://auth.mercantec.tech/.well-known/jwks.json"
+    auth_allowed_subs: str = ""
+    agent_keys_json: dict[str, SecretStr] = {}
     offline_timeout_seconds: int = 45
     metric_retention_days: int = 30
     alert_cpu_percent: float = 90.0
@@ -28,6 +34,21 @@ class Settings(BaseSettings):
     discord_guild_id: str = ""
     discord_alert_channel_id: str = ""
     discord_owner_user_id: str = ""
+
+    @field_validator("agent_keys_json")
+    @classmethod
+    def validate_agent_keys(cls, keys: dict[str, SecretStr]) -> dict[str, SecretStr]:
+        seen = set()
+        for server_id, secret in keys.items():
+            key = secret.get_secret_value()
+            if not server_id.strip() or len(key) < 32 or not key.isascii() or not key.isprintable() or key in seen:
+                raise ValueError("Each server needs a unique agent key of at least 32 ASCII characters")
+            seen.add(key)
+        return keys
+
+    @property
+    def allowed_subjects(self) -> set[UUID]:
+        return {UUID(value.strip()) for value in self.auth_allowed_subs.split(",") if value.strip()}
 
     @property
     def resolved_database_url(self) -> str:

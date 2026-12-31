@@ -1,0 +1,36 @@
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from app.services import metrics
+
+
+def test_new_agent_is_visible_when_no_measurement_has_arrived(monkeypatch):
+    monkeypatch.setattr(metrics.settings, "agent_keys_json", {"new-host": Mock()})
+    db = Mock()
+    db.scalars.return_value.all.return_value = []
+    db.scalar.return_value = None
+    [server] = metrics.list_servers(db)
+    assert server.id == "new-host"
+    assert not server.online
+    assert server.latest is None
+
+
+def test_disk_usage_excludes_reserved_space_and_accepts_legacy_samples():
+    sample = SimpleNamespace(disk_used_bytes=70, disk_total_bytes=100, disks=[])
+    assert metrics._disk_pct(sample) == 70
+    sample.disks = [{"mount": "/", "available_bytes": 10}]
+    assert metrics._disk_pct(sample) == 87.5
+
+
+def test_history_does_not_count_downsampling_as_an_outage(monkeypatch):
+    monkeypatch.setattr(metrics.settings, "offline_timeout_seconds", 45)
+    now = datetime.now(timezone.utc)
+    hour_ago = now - timedelta(hours=1)
+    samples = [
+        SimpleNamespace(collected_at=hour_ago, next_time=hour_ago + timedelta(seconds=15)),
+        SimpleNamespace(collected_at=now - timedelta(minutes=2), next_time=None),
+    ]
+    [outage] = metrics._compute_downtime(samples, now)
+    assert outage.start == now - timedelta(seconds=75)
+    assert outage.end is None

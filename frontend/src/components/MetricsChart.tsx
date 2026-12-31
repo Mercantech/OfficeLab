@@ -1,9 +1,9 @@
+import { decimal } from "./Controls";
 import { useMemo, useState } from "react";
 import {
   Area,
   CartesianGrid,
   ComposedChart,
-  Legend,
   ReferenceArea,
   ResponsiveContainer,
   Tooltip,
@@ -43,7 +43,7 @@ export default function MetricsChart({
   const [active, setActive] = useState<SeriesKey[]>(defaultSeries);
 
   const data = useMemo(() => {
-    return downsample(points).map((p) => ({
+    return downsample(points, 900).map((p) => ({
       ...p,
       ts: new Date(p.collected_at).getTime(),
     }));
@@ -75,7 +75,7 @@ export default function MetricsChart({
   const downtimeBands = useMemo(() => {
     if (!data.length || !downtime.length) return [];
     const first = data[0].ts;
-    const last = data[data.length - 1].ts;
+    const last = downtime.some((d) => !d.end) ? Date.now() : data[data.length - 1].ts;
     return downtime
       .map((d) => {
         const start = new Date(d.start).getTime();
@@ -94,9 +94,7 @@ export default function MetricsChart({
       <div className="chart-head">
         <div>
           <h2>{title}</h2>
-          <p className="muted chart-sub">
-            {points.length ? `${points.length} samples` : "Ingen data"} · klik serier for at toggle
-          </p>
+          <p className="muted chart-sub">{points.length ? `${points.length} målinger` : "Ingen data"}</p>
         </div>
         <div className="series-toggles">
           {(Object.keys(SERIES_META) as SeriesKey[]).map((key) => {
@@ -106,6 +104,7 @@ export default function MetricsChart({
               <button
                 key={key}
                 type="button"
+                aria-pressed={on}
                 className={`series-toggle ${on ? "on" : ""}`}
                 style={{ ["--series" as string]: meta.color }}
                 onClick={() => toggle(key)}
@@ -126,12 +125,12 @@ export default function MetricsChart({
             <div key={key} className="stat-mini" style={{ ["--series" as string]: meta.color }}>
               <span className="muted">{meta.label}</span>
               <strong>
-                {stats.current.toFixed(key === "load_1" ? 2 : 0)}
+                {decimal(stats.current)}
                 {meta.unit}
               </strong>
               <span className="mono muted">
-                avg {stats.avg.toFixed(key === "load_1" ? 2 : 0)}
-                {meta.unit} · max {stats.max.toFixed(key === "load_1" ? 2 : 0)}
+                Snit {decimal(stats.avg)}
+                {meta.unit} · Top {decimal(stats.max)}
                 {meta.unit}
               </span>
             </div>
@@ -148,17 +147,17 @@ export default function MetricsChart({
               <defs>
                 {(Object.keys(SERIES_META) as SeriesKey[]).map((key) => (
                   <linearGradient key={key} id={`fill-${key}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={SERIES_META[key].color} stopOpacity={0.32} />
+                    <stop offset="0%" stopColor={SERIES_META[key].color} stopOpacity={0.16} />
                     <stop offset="100%" stopColor={SERIES_META[key].color} stopOpacity={0.02} />
                   </linearGradient>
                 ))}
               </defs>
-              <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+              <CartesianGrid stroke="var(--line)" vertical={false} />
               <XAxis
                 dataKey="ts"
                 type="number"
                 domain={["dataMin", "dataMax"]}
-                stroke="#7f8b97"
+                stroke="var(--muted)"
                 minTickGap={28}
                 tick={{ fontSize: 12 }}
                 tickFormatter={(v: number) => formatChartTick(new Date(v).toISOString(), range)}
@@ -166,7 +165,7 @@ export default function MetricsChart({
               <YAxis
                 yAxisId="pct"
                 domain={domain}
-                stroke="#7f8b97"
+                stroke="var(--muted)"
                 tick={{ fontSize: 12 }}
                 width={42}
                 unit="%"
@@ -176,15 +175,15 @@ export default function MetricsChart({
                   yAxisId="load"
                   orientation="right"
                   domain={loadDomain}
-                  stroke="#c9a0ff"
+                  stroke="var(--warn)"
                   tick={{ fontSize: 12 }}
                   width={36}
                 />
               )}
               <Tooltip
                 contentStyle={{
-                  background: "rgba(12, 20, 16, 0.95)",
-                  border: "1px solid #2a3b30",
+                  background: "var(--surface)",
+                  border: "1px solid var(--line)",
                   borderRadius: 10,
                   boxShadow: "0 12px 40px rgba(0,0,0,0.35)",
                 }}
@@ -193,12 +192,9 @@ export default function MetricsChart({
                   const key = name as SeriesKey;
                   const meta = SERIES_META[key];
                   if (!meta) return [value, name];
-                  const digits = key === "load_1" ? 2 : 1;
-                  return [`${Number(value).toFixed(digits)}${meta.unit}`, meta.label];
+
+                  return [`${decimal(Number(value))}${meta.unit}`, meta.label];
                 }}
-              />
-              <Legend
-                formatter={(value) => SERIES_META[value as SeriesKey]?.label ?? value}
               />
               {downtimeBands.map((b, i) => (
                 <ReferenceArea
@@ -206,6 +202,7 @@ export default function MetricsChart({
                   yAxisId="pct"
                   x1={b.x1}
                   x2={b.x2}
+                  ifOverflow="extendDomain"
                   fill="rgba(229, 115, 115, 0.14)"
                   strokeOpacity={0}
                 />
@@ -217,16 +214,15 @@ export default function MetricsChart({
                   <Area
                     key={key}
                     yAxisId={yAxisId}
-                    type="monotone"
+                    type="linear"
                     dataKey={key}
                     name={key}
                     stroke={meta.color}
                     fill={`url(#fill-${key})`}
                     strokeWidth={2.25}
-                    dot={false}
+                    dot={data.length < 3}
                     activeDot={{ r: 4, strokeWidth: 0 }}
-                    isAnimationActive
-                    animationDuration={550}
+                    isAnimationActive={false}
                   />
                 );
               })}
@@ -237,7 +233,7 @@ export default function MetricsChart({
 
       {downtime.length > 0 && (
         <div className="downtime">
-          <h3>Downtime i perioden</h3>
+          <h3>Uden målinger</h3>
           <ul>
             {downtime.map((d, i) => (
               <li key={`${d.start}-${i}`} className="mono muted">

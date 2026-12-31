@@ -16,13 +16,27 @@ Monitoring hub til Office Cluster-labbet: agents på hver Ubuntu-host pusher met
 
 ```bash
 cp .env.example .env
-# ret AGENT_API_KEY, POSTGRES_PASSWORD, evt. Discord + SERVICE_CHECKS
+# Udfyld AUTH_ALLOWED_SUBS, AGENT_KEYS_JSON og POSTGRES_PASSWORD i .env
 
 docker compose up -d --build
 ```
 
 - Dashboard: http://localhost:3001  
 - API health: http://localhost:8000/health  
+
+## Adgang
+
+Mercantec Auth bruger en offentlig klient med Authorization Code og PKCE S256.
+Registrér den eksakte callback `https://office.mercantec.tech/auth/callback` for `officelab`.
+Lokal udvikling kræver tilsvarende godkendt origin og callback samt korrekt `VITE_AUTH_CLIENT_ID`.
+`AUTH_ALLOWED_SUBS` indeholder en kommasepareret liste af godkendte bruger-GUID'er fra Auth.
+Uden tilladelse returnerer API'et 403. Kun sundhedstjek er offentlige.
+
+Hubben læser `AGENT_KEYS_JSON` som et JSON-objekt fra server-id til unik nøgle.
+Brug enkeltanførselstegn om JSON i Compose-miljøet. Generér mindst 32 tilfældige bytes pr.
+server, f.eks. med `openssl rand -hex 32`. Læg kun den pågældende nøgle i agentens
+`AGENT_API_KEY` og brug det matchende `SERVER_ID`. Hubben viser de konfigurerede servere
+og bevarer tidligere målinger efter de normale regler for historik.
 
 ## Agent på hver server
 
@@ -58,7 +72,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Agenten monterer `/proc`, `/sys`, `/` (ro) og Docker-socket. GPU kræver `nvidia-smi` på hosten. Valgfri systemd: `sudo ./install-systemd.sh`.
+Agenten monterer `/proc`, `/sys`, værtsnavn, OS-oplysninger og Docker-socket. Adgang til Docker-socket kræver en betroet agent. GPU-telemetri kræver at `nvidia-smi` er tilgængelig i agentmiljøet. Valgfri systemd: `sudo ./install-systemd.sh`.
 
 ## Features
 
@@ -89,14 +103,14 @@ Brug **`docker-compose.dokploy.yml`**.
 ```env
 APP_DOMAIN=office.mercantec.tech
 CORS_ORIGINS=https://office.mercantec.tech
-AGENT_API_KEY=...
 POSTGRES_PASSWORD=...
 SERVICE_CHECKS=office|https://office.mercantec.tech/health|60
 ```
 
 ## API
 
-- `POST /api/ingest`
+- `POST /api/ingest` med `X-API-Key` for den konkrete server
+- `GET /api/session` og alle driftsdata kræver Bearer-token fra Mercantec Auth
 - `GET /api/servers` · `/api/servers/:id` · `/api/servers/:id/history?range=1h|6h|24h|7d|30d`
 - `GET /api/compare?ids=a,b&range=24h`
 - `GET /api/alerts` · `GET /api/checks` · `GET /api/health`

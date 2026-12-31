@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 import logging
 
 from apscheduler.schedulers.background import BackgroundScheduler
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import servers
@@ -54,23 +54,31 @@ async def lifespan(_app: FastAPI):
     scheduler.add_job(_run_retention, "interval", hours=6, id="metric_retention", replace_existing=True)
     scheduler.add_job(_run_service_checks, "interval", seconds=30, id="service_checks", replace_existing=True)
     scheduler.add_job(_run_alert_eval, "interval", seconds=30, id="alert_eval", replace_existing=True)
+    scheduler.add_job(_run_service_checks, "date", id="initial_checks", replace_existing=True)
     scheduler.start()
-    _run_service_checks()
     yield
     scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="OfficeLab Monitoring API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="OfficeLab Monitoring API", version="0.1.0", lifespan=lifespan, openapi_url=None)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET"],
+    allow_headers=["Authorization"],
 )
 
+
+@app.middleware("http")
+async def protect_responses(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 app.include_router(servers.router, prefix="/api")
+app.include_router(servers.agent_router, prefix="/api")
 
 
 @app.get("/health")

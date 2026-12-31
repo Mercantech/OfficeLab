@@ -1,5 +1,6 @@
 export type DiskMetric = {
   mount: string;
+  available_bytes?: number | null;
   used_bytes: number;
   total_bytes: number;
 };
@@ -129,10 +130,10 @@ export type ServiceCheck = {
   checked_at: string | null;
 };
 
-const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+import { authenticatedFetch } from "../auth/session";
 
 async function request<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
+  const res = await authenticatedFetch(path);
   if (!res.ok) {
     throw new Error(`${res.status} ${res.statusText}`);
   }
