@@ -5,7 +5,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import operations, servers
+from app.api.routes import network, operations, servers
 from app.config import settings
 from app.db.session import SessionLocal
 from app.services import checks as checks_service
@@ -80,6 +80,7 @@ async def protect_responses(request: Request, call_next):
 app.include_router(servers.router, prefix="/api")
 app.include_router(servers.agent_router, prefix="/api")
 app.include_router(operations.router, prefix="/api")
+app.include_router(network.router, prefix="/api")
 
 
 @app.get("/health")

@@ -50,6 +50,8 @@ services:
       ALERT_DISK_PERCENT: ${ALERT_DISK_PERCENT:-90}
       ALERT_COOLDOWN_SECONDS: ${ALERT_COOLDOWN_SECONDS:-300}
       SERVICE_CHECKS: ${SERVICE_CHECKS:-}
+    volumes:
+      - network_control:/run/office-network:ro
     depends_on:
       db:
         condition: service_healthy
@@ -100,6 +102,8 @@ services:
       args:
         VITE_AUTH_CLIENT_ID: ${VITE_AUTH_CLIENT_ID:-officelab}
         VITE_API_URL: ${VITE_API_URL:-}
+    volumes:
+      - network_snapshots:/run/netblik:ro
     depends_on:
       api:
         condition: service_healthy
@@ -128,6 +132,12 @@ services:
 
 volumes:
   postgres_data:
+  network_control:
+    external: true
+    name: officelab-network-control
+  network_snapshots:
+    external: true
+    name: officelab-network-snapshots
 
 networks:
   dokploy-network:

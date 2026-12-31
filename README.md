@@ -143,3 +143,24 @@ SERVICE_CHECKS=office|https://office.mercantec.tech/health|60
 - `GET /api/servers` · `/api/servers/:id` · `/api/servers/:id/history?range=1h|6h|24h|7d|30d`
 - `GET /api/compare?ids=a,b&range=24h`
 - `GET /api/alerts` · `GET /api/checks` · `GET /api/health`
+
+## Netværk
+
+Åbn `/network` med en godkendt Mercantec-konto. Fanen **Trafik** viser tællere fra OfficeLab-agenter. Under **Enheder** kan du vælge en maskine, se lokal trafik og knytte den til en agent i din browser. Agenten måler maskinens samlede trafik. Lokale TCP-målinger viser kun observerede, længerevarende forbindelser til måle-pc’en.
+
+Routerdata og handlinger kræver en separat måler på Docker-værten. Den installeres og vedligeholdes lokalt. Før en Dokploy-udrulning skal to eksterne Docker-volumener pege på målerens mapper.
+
+- `officelab-network-snapshots` indeholder aggregerede JSON-filer for 5 min, 1 t, 24 t og 7 d. Nginx læser dem efter godkendelse via `/api/session`.
+- `officelab-network-control` indeholder kun Unix-soklen `office.sock`. API'et kan sende validerede forespørgsler til den lokale proces. Montér aldrig målerens overordnede mappe med loginoplysninger og database.
+
+Begge mapper monteres skrivebeskyttet. Ved bind-mounts kan volumenerne oprettes på værten med følgende kommandoer. Angiv først `NETWORK_STATE` som den absolutte sti til den eksisterende målers datamappe.
+
+```bash
+for dir in control snapshots; do
+  test -d "${NETWORK_STATE:?}/$dir" || exit 1
+  docker volume create --driver local --opt type=none --opt o=bind \
+    --opt "device=$NETWORK_STATE/$dir" "officelab-network-$dir"
+done
+```
+
+Kun brugere i både `AUTH_ALLOWED_SUBS` og `OPERATIONS_ALLOWED_SUBS` kan udføre handlinger fra den godkendte OfficeLab-origin. En DHCP-reservation kræver forhåndsvisning og en separat bekræftelse. Måleren kontrollerer aktuelt netværk, adressekonflikter og uændret konfiguration før skrivning. Undgå samtidig redigering via routerens administrationsside. Efter en IP-ændring skal klienten forny sit DHCP-lejemål.
