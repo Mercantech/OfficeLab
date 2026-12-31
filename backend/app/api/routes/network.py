@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.api.deps import require_owner
 from app.config import settings
@@ -37,9 +37,25 @@ class Select(Command):
 
 
 class Apply(Command):
-    action: Literal["apply"]
+    action: Literal["apply", "policy_apply"]
     token: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$")
     confirm: bool
+
+
+class PreviewPolicy(Command):
+    action: Literal["policy_preview"]
+    mac: Mac
+    kind: Literal["priority", "pause"]
+    enable: bool
+
+
+class SimpleAction(Command):
+    action: Literal["test", "auto_on", "auto_off", "discord_off"]
+
+
+class Discord(Command):
+    action: Literal["discord_on"]
+    url: SecretStr
 
 
 class Label(Command):
@@ -54,7 +70,7 @@ def call(owner: UUID, payload: dict):
     try:
         msg = dict(**payload, owner=str(owner), operator=owner in settings.operators, issued=time.time())
         with socket.socket(socket.AF_UNIX) as sock:
-            sock.settimeout(23)
+            sock.settimeout(28)
             sock.connect("/run/office-network/office.sock")
             sock.sendall(json.dumps(msg).encode() + b"\n")
             with sock.makefile("rb") as stream:
@@ -77,13 +93,29 @@ def history(body: History, owner: UUID = Depends(require_owner)):
     return call(owner, {"action": "history", **body.model_dump()})
 
 
+@router.get("/health")
+def health(owner: UUID = Depends(require_owner)):
+    return call(owner, {"action": "health"})
+
+
 @router.post("/manage")
-def manage(request: Request, body: Annotated[Edit | Select | Apply | Label, Body(discriminator="action")],
-           owner: UUID = Depends(require_owner)):
+def manage(
+    request: Request,
+    body: Annotated[
+        Edit | Select | Apply | Label | PreviewPolicy | SimpleAction | Discord,
+        Body(discriminator="action"),
+    ],
+    owner: UUID = Depends(require_owner),
+):
     if owner not in settings.operators:
         raise HTTPException(403, "Kun OfficeLab-operatører har adgang til handlinger.")
     if request.headers.get("origin") != "https://office.mercantec.tech":
         raise HTTPException(403, "Brug OfficeLabs egen side.")
     if isinstance(body, Apply) and not body.confirm:
         raise HTTPException(409, "Bekræft ændringen.")
+    if isinstance(body, Discord):
+        url = body.url.get_secret_value().strip()
+        if not url.isascii() or not 1 <= len(url) <= 300:
+            raise HTTPException(422, "Ugyldig webhook.")
+        return call(owner, {"action": body.action, "url": url})
     return call(owner, body.model_dump())

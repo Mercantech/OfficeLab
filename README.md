@@ -164,3 +164,13 @@ done
 ```
 
 Kun brugere i både `AUTH_ALLOWED_SUBS` og `OPERATIONS_ALLOWED_SUBS` kan udføre handlinger fra den godkendte OfficeLab-origin. En DHCP-reservation kræver forhåndsvisning og en separat bekræftelse. Måleren kontrollerer aktuelt netværk, adressekonflikter og uændret konfiguration før skrivning. Undgå samtidig redigering via routerens administrationsside. Efter en IP-ændring skal klienten forny sit DHCP-lejemål.
+
+### Kort, enhedsstyring og forbindelsesmålinger
+
+- **Enheder** kan søges frem på navn, IP, MAC og producent. Producenten findes i måle-pc’ens lokale IEEE-register og gælder netkortet. Private MAC-adresser kan skjule producenten.
+- **Kort** grupperer aktive klienter efter den forbindelse, routeren oplyser. Vælg en klient for at se detaljer.
+- Under **Enheder → Styring** kan en operatør give høj prioritet eller sætte internetadgangen på pause. Begge kræver forhåndsvisning og bekræftelse inden 90 sekunder. En pause varer, indtil den fjernes. Brug filteret **Med styringsregler** for at finde klienten igen. Regler oprettet uden for OfficeLab administreres på routeren.
+- Under **Hændelser → Forbind Discord** kan en operatør tilslutte en webhook til en privat tekstkanal. Måleren gemmer adressen krypteret og sender antallet af ukendte enheder og et link til siden. Markér kendte enheder under **Detaljer**.
+- **Forbindelse** viser hastighedstest og daglig statistik over syv dage. Rapporterne kan hentes som CSV. Standardplanen er én test kl. 04 dansk tid. Testen bruger ca. 8 MB hos Cloudflare. Operatører kan slå planen fra og starte manuelle test med mindst ti minutters mellemrum.
+
+Disse funktioner kræver en opdateret lokal måler med understøttelse af `health`, `policy_preview`, `policy_apply` og Discord. Hold webhook, routerkode og målerens database uden for repoet.

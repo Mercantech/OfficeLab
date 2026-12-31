@@ -1,6 +1,11 @@
+import { useLocation, useNavigate } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
+  Map as MapIcon,
+  Gauge,
+  CirclePause,
+  Zap,
   ArrowDown,
   ArrowUp,
   Cable,
@@ -29,7 +34,10 @@ import { Notice, stamp, time } from "../components/Controls";
 import { usePolling } from "../usePolling";
 import "./network.css";
 import AgentTraffic from "./AgentTraffic";
-import { Audit, Inspector, IPPanel, Watch, useTools, type Device } from "./NetworkTools";
+import { Audit, Inspector, IPPanel, Watch, useTools, type Device, type Tab } from "./NetworkTools";
+import NetworkMap from "./NetworkMap";
+import NetworkHealth from "./NetworkHealth";
+import { Alerts } from "./NetworkActions";
 
 type Value = number | null;
 type Recent = { t: number; rx: Value; tx: Value; lan: Value; wan: Value };
@@ -49,6 +57,11 @@ type Equipment = {
   uptime?: number;
 };
 const descriptions = {
+  paused: "Internet sat på pause",
+  resumed: "Internet genoptaget",
+  prioritized: "Høj prioritet aktiveret",
+  normalized: "Høj prioritet fjernet",
+  unconfirmed: "Ændring ikke bekræftet · kontrollér routeren",
   start: "Overvågning startet",
   join: "Forbundet igen",
   leave: "Afbrudt",
@@ -390,6 +403,15 @@ function Hardware({ r, live }: { r?: Equipment; live: boolean }) {
   );
 }
 
+const deviceTabs = [
+  ["clients", "Enheder", Network],
+  ["map", "Kort", MapIcon],
+  ["ip", "IP-adresser", NetworkIcon],
+  ["traffic", "Trafik", Activity],
+  ["health", "Forbindelse", Gauge],
+  ["events", "Hændelser", History],
+] as const;
+
 function Devices({ data, live }: { data: Report; live: boolean }) {
   const poll = useTools();
   const ctx = {
@@ -399,54 +421,66 @@ function Devices({ data, live }: { data: Report; live: boolean }) {
     pc: data.router?.pc,
     refresh: poll.refresh,
   };
-  const [picked, pick] = useState<{ mac: string; tab: "device" | "traffic" | "address" }>();
-  const open = (mac: string, tab: "device" | "traffic" | "address") => pick({ mac, tab });
-  const [mode, setMode] = useState("clients");
+  const [picked, pick] = useState<{ mac: string; tab: Tab }>();
+  const open = (mac: string, tab: Tab) => pick({ mac, tab });
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requested = new URLSearchParams(location.search).get("tab");
+  const mode = deviceTabs.find(([key]) => key === requested)?.[0] ?? "clients";
+  useEffect(() => {
+    if (location.hash === "#netvaerk") document.getElementById("netvaerk")?.scrollIntoView();
+  }, []);
   const [filter, setFilter] = useState("online");
   const [text, setText] = useState("");
   const q = text.trim().toLowerCase();
   const matches = (s: string) => s.toLowerCase().includes(q);
   const labels = poll.data?.labels || {};
   const fixed = poll.data?.dhcp?.fixed || [];
-  const rows = data.devices.filter(
-    (d) =>
-      matches([d.name, d.ip, d.mac, labels[d.mac]?.alias].join(" ")) &&
-      (filter === "all" ||
-        (filter === "offline"
-          ? !d.online
-          : filter === "known"
-            ? !!labels[d.mac]?.trusted
-            : filter === "unknown"
-              ? !labels[d.mac]?.trusted
-              : filter === "watch"
-                ? !!labels[d.mac]?.watch
-                : filter === "fixed"
-                  ? fixed.some((r) => r.mac === d.mac)
-                  : d.online &&
-                    (filter === "online" || (filter === "wifi" ? wireless(d) : d.link === "LAN")))),
-  );
+  const policies = poll.data?.policies;
+  const rows = data.devices.filter((d) => {
+    const label = labels[d.mac];
+    if (!matches([d.name, d.vendor, d.ip, d.mac, label?.alias].join(" "))) return false;
+    switch (filter) {
+      case "all":
+        return true;
+      case "offline":
+        return !d.online;
+      case "known":
+        return !!label?.trusted;
+      case "unknown":
+        return !label?.trusted;
+      case "watch":
+        return !!label?.watch;
+      case "rules":
+        return policies?.pause?.managed.includes(d.mac) || policies?.priority?.managed.includes(d.mac);
+      case "fixed":
+        return fixed.some((r) => r.mac === d.mac);
+      case "wifi":
+        return d.online && wireless(d);
+      case "lan":
+        return d.online && d.link === "LAN";
+      default:
+        return d.online;
+    }
+  });
   const entries = data.events.filter((e) =>
     matches([e.name, e.mac, descriptions[e.kind], labels[e.mac || ""]?.alias].join(" ")),
   );
   const audit = (poll.data?.audit || []).filter((a) => matches([a.mac, a.old, a.new, "DHCP"].join(" ")));
   return (
-    <section className="panel nt-list">
+    <section className="panel nt-list" id="netvaerk">
       <Watch ctx={ctx} open={open} />
       <div className="nt-between nt-listbar">
         <div className="nt-tabs">
-          {(
-            [
-              ["clients", "Enheder", Network],
-              ["ip", "IP-adresser", NetworkIcon],
-              ["traffic", "Trafik", Activity],
-              ["events", "Hændelser", History],
-            ] as const
-          ).map(([v, label, Icon]) => (
+          {deviceTabs.map(([v, label, Icon]) => (
             <button
               key={v}
               aria-pressed={mode === v}
               onClick={() => {
-                setMode(v);
+                navigate(
+                  { search: "?tab=" + v, hash: "#netvaerk" },
+                  { replace: true, preventScrollReset: true },
+                );
                 setText("");
               }}
             >
@@ -463,7 +497,8 @@ function Devices({ data, live }: { data: Report; live: boolean }) {
                 type="search"
                 value={text}
                 aria-label={mode === "events" ? "Søg i hændelser" : "Søg i enheder"}
-                placeholder={mode === "events" ? "Søg i hændelser" : "Navn, IP eller MAC"}
+                title={mode === "clients" ? "Søg efter navn, IP, MAC eller producent" : undefined}
+                placeholder={mode === "events" ? "Søg i hændelser" : "Søg i enheder"}
                 onChange={(e) => setText(e.target.value)}
               />
             </label>
@@ -476,6 +511,7 @@ function Devices({ data, live }: { data: Report; live: boolean }) {
                 <option value="known">Kendte</option>
                 <option value="unknown">Ikke markeret</option>
                 <option value="watch">Overvågede</option>
+                <option value="rules">Med styringsregler</option>
                 <option value="offline">Offline</option>
                 <option value="all">Alle enheder</option>
               </select>
@@ -490,6 +526,22 @@ function Devices({ data, live }: { data: Report; live: boolean }) {
             Prøv igen
           </button>
         </p>
+      )}
+      {mode === "map" && (
+        <NetworkMap
+          devices={data.devices.map((d) => ({
+            ...d,
+            alias: labels[d.mac]?.alias,
+            trusted: !!labels[d.mac]?.trusted,
+          }))}
+          router={data.router}
+          live={live}
+          open={(mac) => open(mac, "device")}
+        />
+      )}
+      {mode === "health" && <NetworkHealth canEdit={!!poll.data?.canEdit} />}
+      {mode === "events" && (
+        <Alerts discord={poll.data?.discord} canEdit={!!poll.data?.canEdit} refresh={poll.refresh} />
       )}
       {mode === "ip" && <IPPanel ctx={ctx} open={open} />}
       {mode === "traffic" && (
@@ -554,7 +606,16 @@ function Devices({ data, live }: { data: Report; live: boolean }) {
                         <i>
                           <Icon size={17} />
                         </i>
-                        <span>{name}</span>
+                        <span>
+                          <strong>{name}</strong>
+                          <small title={d.vendor || undefined}>{d.vendor || "Ukendt producent"}</small>
+                        </span>
+                        {policies?.pause?.enabled && policies.pause.managed.includes(d.mac) && (
+                          <CirclePause className="na-paused" size={15} aria-label="Internet på pause" />
+                        )}
+                        {policies?.priority?.enabled && policies.priority.managed.includes(d.mac) && (
+                          <Zap className="na-priority" size={15} aria-label="Høj prioritet" />
+                        )}
                         {!!labels[d.mac]?.trusted && (
                           <ShieldCheck className="good" size={15} aria-label="Kendt" />
                         )}
@@ -593,8 +654,8 @@ function Devices({ data, live }: { data: Report; live: boolean }) {
           </table>
           {!rows.length && <div className="nt-empty">Ingen enheder passer til valget.</div>}
           <p className="nt-note">
-            Vælg en enhed for at se trafik, teste forbindelsen eller reservere en IP-adresse. Linkhastigheden
-            er den forhandlede hastighed til routeren.
+            Vælg en enhed for at se trafik, reservere en IP-adresse eller styre internetadgang og prioritet.
+            Producenten gælder netkortet. Linkhastigheden er den forhandlede hastighed til routeren.
           </p>
         </>
       )}

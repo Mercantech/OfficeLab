@@ -39,6 +39,20 @@ class AccessTests(unittest.TestCase):
         self.command.assert_called_once_with(self.viewer,dict(action='history',**query))
         self.assertEqual(self.client.post('/network/history',json=dict(query,period='1y')).status_code,422)
 
+    def test_extended_operations(self):
+        for actor, expected in ((self.viewer,403),(self.operator,200)):
+            self.api.dependency_overrides[n.require_owner]=lambda:actor
+            self.assertEqual(self.client.get('/network/health').status_code,200)
+            for payload in [
+                dict(action="policy_preview",mac=self.payload["mac"],kind="pause",enable=True),
+                dict(action="policy_apply",confirm=True,token='x'*43),
+                dict(action="discord_on",url="fixture"),
+                dict(action="discord_off"),dict(action="auto_off"),dict(action="test")
+            ]:
+                self.assertEqual(self.client.post('/network/manage',json=payload,headers=self.origin).status_code,expected)
+        self.assertEqual(self.client.post('/network/manage',json=dict(action='policy_apply',confirm=False,
+                         token='x'*43),headers=self.origin).status_code,409)
+
     def test_operator(self):
         self.api.dependency_overrides[n.require_owner]=lambda:self.operator
         for data,headers,expected in [(self.payload,{},403),({**self.payload,'extra':True},self.origin,422),

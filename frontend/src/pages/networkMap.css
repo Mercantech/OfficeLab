@@ -1,0 +1,339 @@
+.nm-map {
+  container: office-map / inline-size;
+  border-top: 1px solid var(--line);
+  padding: var(--sp);
+  --wire: color-mix(in srgb, var(--accent) 28%, var(--line));
+}
+.nm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.nm-head h3 {
+  font-size: 16px;
+}
+.nm-head p,
+.nm-foot,
+.nm-empty,
+.nm-map small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.nm-head p {
+  margin-top: 4px;
+}
+.nm-canvas {
+  --offset: clamp(24px, 4cqw, 70px);
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.65fr);
+  align-items: center;
+  padding: clamp(14px, 2cqw, 32px);
+  margin: 18px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background-color: color-mix(in srgb, var(--bg) 67%, var(--surface));
+  background-image: radial-gradient(color-mix(in srgb, var(--muted) 15%, transparent) 0.8px, transparent 1px);
+  background-size: 17px 17px;
+}
+.nm-core {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: center;
+}
+.nm-wan,
+.nm-router,
+.nm-client,
+.nm-group {
+  position: relative;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 12px;
+}
+.nm-wan,
+.nm-router {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 14px 6px;
+  overflow-wrap: anywhere;
+}
+.nm-wan svg {
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.nm-wan .good {
+  color: var(--ok);
+}
+.nm-wan .bad {
+  color: var(--bad);
+}
+.nm-router {
+  margin-left: var(--offset);
+  background: linear-gradient(color-mix(in srgb, var(--sea) 8%, var(--surface)), var(--surface));
+  border-color: color-mix(in srgb, var(--sea) 24%, var(--line));
+}
+.nm-router img {
+  width: 100%;
+  max-width: 260px;
+  margin-bottom: 6px;
+}
+:root[data-theme="dark"] .nm-router img {
+  filter: brightness(1.35);
+}
+.nm-map strong {
+  font-weight: 610;
+  font-size: 13px;
+  letter-spacing: -0.015em;
+}
+.nm-router strong {
+  font-size: 15px;
+}
+.nm-empty {
+  text-align: center;
+  padding: 24px 4px;
+}
+
+/* Each tree owns a stem. Its children share a spine between the first and last midpoints. */
+.nm-tree {
+  --arm: clamp(22px, 4cqw, 74px);
+  --space: 21px;
+  position: relative;
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0 calc(2 * var(--arm));
+  min-width: 0;
+}
+.nm-leaves {
+  --arm: clamp(17px, 3cqw, 56px);
+  --space: 9px;
+  --wire: color-mix(in srgb, var(--branch) 39%, var(--line));
+  flex: 1;
+}
+.nm-item {
+  position: relative;
+}
+.nm-router::before,
+.nm-tree::before,
+.nm-item::after,
+.nm-item::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.nm-router::before,
+.nm-tree::before,
+.nm-item::after {
+  border-top: 2px solid var(--wire);
+  top: calc(50% - 1px);
+}
+.nm-router::before {
+  left: calc(-1 * var(--offset) - 1px);
+  width: var(--offset);
+}
+.nm-tree::before {
+  left: calc(-2 * var(--arm));
+  width: var(--arm);
+}
+.nm-item::before {
+  left: calc(-1 * var(--arm));
+  border-left: 2px solid var(--wire);
+  top: calc(-0.5 * var(--space) - 1px);
+  bottom: calc(-0.5 * var(--space) - 1px);
+}
+.nm-item:first-child::before {
+  top: calc(50% - 1px);
+}
+.nm-item:last-child::before {
+  bottom: calc(50% - 1px);
+}
+.nm-item::after {
+  left: calc(-1 * var(--arm));
+  width: var(--arm);
+}
+.nm-wifi .nm-leaves .nm-item::after,
+.nm-guest .nm-leaves .nm-item::after {
+  border-top-style: dashed;
+}
+.nm-branch {
+  display: flex;
+  align-items: center;
+}
+.nm-wifi {
+  --branch: var(--accent);
+}
+.nm-cable {
+  --branch: var(--teal);
+}
+.nm-guest {
+  --branch: var(--violet);
+}
+.nm-other {
+  --branch: var(--muted);
+}
+.nm-group,
+.nm-client,
+.nm-icon {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+}
+.nm-group {
+  flex: none;
+  width: clamp(155px, 15cqw, 205px);
+  padding: 12px;
+  color: var(--branch);
+  font-size: 13px;
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--branch) 28%, var(--line));
+  gap: 7px;
+}
+.nm-group b {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 610;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--branch) 10%, var(--surface));
+}
+.nm-client {
+  width: 100%;
+  padding: 10px 12px;
+}
+.nm-icon {
+  justify-content: center;
+  color: var(--branch);
+  background: color-mix(in srgb, var(--branch) 8%, var(--surface));
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+}
+.nm-id {
+  flex: 1;
+  min-width: 0;
+}
+.nm-id strong,
+.nm-id small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.nm-speed {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.nm-client:hover,
+.nm-group:hover,
+.nm-client:focus-visible,
+.nm-group:focus-visible {
+  border-color: var(--branch);
+  background: color-mix(in srgb, var(--branch) 4%, var(--surface));
+}
+.nm-item:is(:hover, :focus-within)::after {
+  border-color: var(--branch);
+}
+.nm-branch:is(:hover, :focus-within) .nm-leaves::before {
+  border-color: var(--branch);
+}
+
+@container office-map (max-width: 980px) {
+  .nm-speed {
+    display: none;
+  }
+  .nm-canvas {
+    --offset: 22px;
+  }
+  .nm-wan {
+    padding: 10px 3px;
+  }
+  .nm-speed,
+  .nm-id small {
+    font-size: 11px;
+  }
+  .nm-group {
+    padding: 10px 8px;
+    width: 147px;
+    font-size: 12px;
+  }
+  .nm-client {
+    padding: 9px;
+    gap: 7px;
+  }
+}
+@container office-map (max-width: 720px) {
+  .nm-canvas {
+    display: block;
+  }
+  .nm-router {
+    padding: 10px 6px;
+  }
+  .nm-router img {
+    max-width: 150px;
+  }
+  .nm-tree {
+    --arm: 15px;
+    margin-left: var(--arm);
+  }
+  .nm-links {
+    margin-top: 30px;
+  }
+  .nm-links::before {
+    left: calc(-1 * var(--arm));
+    right: calc(33.333% - var(--offset) / 2 + var(--arm) / 3);
+    width: auto;
+    top: -30px;
+    height: 16px;
+    border: solid var(--wire);
+    border-width: 0 2px 2px 0;
+    border-bottom-right-radius: 12px;
+  }
+  .nm-branch {
+    display: block;
+  }
+  .nm-group {
+    width: 100%;
+    height: 42px;
+  }
+  .nm-links > .nm-item:first-child::before {
+    top: -16px;
+  }
+  .nm-links > .nm-item:last-child::before {
+    bottom: auto;
+    height: calc(22px + var(--space) / 2 + 1px);
+  }
+  .nm-links > .nm-item:only-child::before {
+    height: 38px;
+  }
+  .nm-links > .nm-item::after {
+    top: 20px;
+  }
+  .nm-leaves {
+    margin-left: calc(2 * var(--arm));
+    margin-top: var(--space);
+  }
+  .nm-leaves::before {
+    display: none;
+  }
+  .nm-leaves > .nm-item:first-child::before {
+    top: calc(-1 * var(--space));
+  }
+  .nm-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+}

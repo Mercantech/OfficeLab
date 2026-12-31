@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, ArrowRight, ChevronRight, Clock3, Gauge, LockKeyhole, Radio, Save, X } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  ChevronRight,
+  Clock3,
+  Gauge,
+  LockKeyhole,
+  Radio,
+  Save,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts";
 import { authenticatedFetch } from "../auth/session";
 import { usePolling } from "../usePolling";
 import AgentTraffic from "./AgentTraffic";
 import "./networkTools.css";
+import { Actions, type Rules, type DiscordStatus } from "./NetworkActions";
 
 export type Device = {
+  vendor?: string;
   mac: string;
   ip: string;
   name: string;
@@ -33,9 +46,16 @@ type Dhcp = {
 };
 type Labels = { alias: string; trusted: number; watch: number };
 type Change = { id: number; t: number; mac: string; old: string | null; new: string | null; outcome: string };
-type Manage = { canEdit: boolean; dhcp?: Dhcp; labels: Record<string, Labels>; audit: Change[] };
+type Manage = {
+  policies?: Rules;
+  discord?: DiscordStatus;
+  canEdit: boolean;
+  dhcp?: Dhcp;
+  labels: Record<string, Labels>;
+  audit: Change[];
+};
 type Context = { devices: Device[]; manage: Manage | null; live: boolean; pc?: string; refresh: () => void };
-type Tab = "device" | "traffic" | "address";
+export type Tab = "device" | "traffic" | "address" | "rules";
 type Open = (mac: string, tab: Tab) => void;
 type Settings = { ipAddress: string; description: string; macAddress: string };
 type Preview = {
@@ -438,10 +458,7 @@ function PeerGraph({ data, signal }: { data: HistoryData; signal: boolean }) {
 function LocalHistory({ mac, signal }: { mac: string; signal: boolean }) {
   const [period, choose] = useState("1h");
   const { data, error } = usePolling(
-    useCallback(
-      () => get<HistoryData>("history", { mac, period }),
-      [mac, period],
-    ),
+    useCallback(() => get<HistoryData>("history", { mac, period }), [mac, period]),
     15000,
   );
   if (signal && data && !data.points.some((x) => x.signal != null) && period === "1h") return null;
@@ -537,6 +554,9 @@ function ClientSettings({ ctx, device: d }: { ctx: Context; device: Device }) {
           </button>
         )}
       </div>
+      <p className="na-vendor">
+        Netkort · {d.vendor || "Ukendt producent"} {d.vendor && "(ifølge IEEE)"}
+      </p>
       <div className="nx-facts">
         <span>
           IP-adresse<b>{d.ip || "–"}</b>
@@ -658,6 +678,12 @@ export function Inspector({
               <LockKeyhole />
               Fast IP
             </button>
+            {d && (
+              <button aria-pressed={tab === "rules"} onClick={() => go("rules")}>
+                <SlidersHorizontal />
+                Styring
+              </button>
+            )}
           </div>
         </header>
         <div className="nx-body">
@@ -674,6 +700,19 @@ export function Inspector({
                 <AgentTraffic mac={mac} name={d.name} />
               </section>
             </>
+          )}
+          {tab === "rules" && d && (
+            <Actions
+              mac={mac}
+              name={title}
+              own={d.ip === ctx.pc}
+              online={!!d.online}
+              guest={!!d.guest}
+              live={ctx.live}
+              canEdit={!!ctx.manage?.canEdit}
+              rules={ctx.manage?.policies}
+              refresh={ctx.refresh}
+            />
           )}
           {tab === "address" && <Reservation ctx={ctx} mac={mac} d={d} fixed={fixed} lease={lease} />}
         </div>
