@@ -4,19 +4,17 @@ import {
   ArrowUpRight,
   Boxes,
   Clock3,
-  Cloud,
   Cpu,
   HardDrive,
-  Laptop,
   MemoryStick,
-  Monitor,
   RadioTower,
-  Server,
 } from "lucide-react";
 import type { ServerSummary } from "../api/client";
 import { formatBytes, serverLabel, formatUptime, hasDockerMetrics, isWindows, awaitingData } from "../utils/format";
 import { decimal, stamp } from "./Controls";
 import { isContainerIssue } from "./ContainerTable";
+import MachineArt from "./machines/MachineArt";
+import "./server-card.css";
 
 const order = ["mainhost", "mags-laptop", "bigmachine", "mags-pc"];
 export function byHost(a: ServerSummary, b: ServerSummary) {
@@ -47,13 +45,11 @@ function Usage({
         <Icon />
         {label}
       </span>
-      <div>
-        <div className="track">
-          <div style={{ width: Math.min(value ?? 0, 100) + "%" }} />
-        </div>
-        <small>{info}</small>
-      </div>
+      <small>{info}</small>
       <strong>{value == null ? "—" : decimal(value) + " %"}</strong>
+      <div className="track">
+        <div style={{ width: Math.max(0, Math.min(value ?? 0, 100)) + "%" }} />
+      </div>
     </div>
   );
 }
@@ -69,7 +65,9 @@ export default function ServerCard({
 }) {
   const m = s.latest;
   const pending = awaitingData(s);
-  const Icon = isWindows(s) ? Monitor : s.id === "mags-laptop" ? Laptop : s.id === "mainhost" ? Cloud : Server;
+  const machine = isWindows(s) ? "tower" : s.id === "mags-laptop" ? "laptop" : s.id === "mainhost" ? "cloud" : "rack";
+  const os = s.hardware?.os_name?.replace(/^Microsoft Windows/i, "Windows")
+    .split(/\s+·\s+|\s+\(build\b|\s+10\.0\./i)[0];
   const docker = hasDockerMetrics(s);
   const issues = s.containers.filter(isContainerIssue).length;
   const free = freeDisk(s);
@@ -83,26 +81,24 @@ export default function ServerCard({
       .sort((a, b) => b.cpu_percent! - a.cpu_percent!)[0];
   return (
     <article
-      className={"panel host-card" + (s.online ? "" : " offline")}
+      className={"panel host-card" + (s.online ? "" : " offline") + (stale ? " stale" : "")}
       style={{ "--host": lineColor(s.id) } as CSSProperties}
     >
       <Link to={detailPath(s)} className="host-details">
         <div className="host-head">
-          <span className="host-icon">
-            <Icon size={22} />
-          </span>
-          <div>
+          <div className="host-id">
+            <span className={"pill " + (stale ? "warn" : pending ? "muted" : s.online ? "good" : "bad")}>
+              <i />
+              {stale ? "Ukendt" : pending ? "Afventer" : s.online ? "Online" : "Offline"}
+            </span>
             <h2>
               {serverLabel(s)} <ArrowUpRight size={15} />
             </h2>
             <div className="host-os" title={s.hardware?.os_name ?? undefined}>
-              {pending ? "Registreret" : s.hardware?.os_name?.replace(/^Microsoft Windows/i, "Windows") || s.hostname}
+              {pending ? "Registreret" : os || s.hostname}
             </div>
           </div>
-          <span className={"pill " + (stale ? "warn" : pending ? "muted" : s.online ? "good" : "bad")}>
-            <i />
-            {stale ? "Ukendt" : pending ? "Afventer" : s.online ? "Online" : "Offline"}
-          </span>
+          <MachineArt type={machine} />
         </div>
         {pending ? (
           <div className="empty host-waiting">

@@ -1,0 +1,219 @@
+.host-card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  --pad: clamp(16px, 1.4vw, 22px);
+  transition: border-color 180ms, box-shadow 180ms;
+}
+.host-card:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--host) 52%, var(--line));
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--host) 10%, transparent);
+}
+.host-details {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.host-details:hover {
+  color: var(--ink);
+}
+.host-head {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: inherit;
+  min-height: clamp(126px, 42cqw, 158px);
+  padding: 14px var(--pad);
+  background:
+    radial-gradient(ellipse at 82% 55%, color-mix(in srgb, var(--host) 17%, transparent), transparent 68%),
+    linear-gradient(115deg, color-mix(in srgb, var(--host) 3%, var(--surface)), var(--surface));
+}
+.host-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(color-mix(in srgb, var(--host) 21%, transparent) 0.8px, transparent 1px) 0 0 / 11px 11px;
+  mask-image: linear-gradient(90deg, transparent 24%, black 70%);
+  z-index: -1;
+}
+.host-art {
+  position: absolute;
+  right: 1.8%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(52%, 191px);
+  aspect-ratio: 7 / 6;
+  pointer-events: none;
+  z-index: -1;
+}
+.host-art canvas,
+.host-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.host-art canvas:not([data-ready]),
+.host-art canvas[data-ready] + img {
+  display: none;
+}
+.offline .host-art,
+.stale .host-art {
+  filter: grayscale(0.9);
+  opacity: 0.62;
+}
+.host-id {
+  min-width: 0;
+  max-width: max(50%, 100% - 190px);
+}
+.host-head .pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  margin-bottom: 12px;
+}
+.host-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: clamp(17px, 5.85cqw, 22px);
+  overflow-wrap: anywhere;
+}
+.host-head h2 svg {
+  flex: none;
+  color: var(--muted);
+}
+.host-details:is(:hover, :focus-visible) h2,
+.host-details:is(:hover, :focus-visible) h2 svg {
+  color: var(--host);
+}
+.host-os {
+  margin-top: 4px;
+  font-size: clamp(11px, 3.78cqw, 13px);
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.host-waiting {
+  flex: 1;
+}
+.host-bars {
+  display: grid;
+  gap: 15px;
+  padding: 17px var(--pad) 20px;
+}
+.host-usage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.host-usage > span {
+  gap: 7px;
+  font-weight: 560;
+}
+.host-usage svg,
+.host-foot svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.host-usage strong {
+  font-size: 14px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+.host-usage small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.host-usage .track {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--soft);
+}
+.host-usage .track div {
+  height: 100%;
+  background: var(--host);
+  border-radius: inherit;
+  transition: width 0.4s;
+}
+.host-usage.high strong {
+  color: var(--warn);
+}
+.host-usage.high .track div {
+  background: var(--warn);
+}
+.offline .host-bars,
+.stale .host-bars {
+  --host: var(--muted);
+}
+.host-foot {
+  min-height: 48px;
+  border-top: 1px solid var(--line);
+  padding: 8px var(--pad);
+  font-size: 12px;
+  color: var(--muted);
+}
+.host-foot a,
+.host-foot span {
+  gap: 7px;
+}
+.host-foot a {
+  font-weight: 580;
+  color: var(--ink);
+}
+.host-foot a:hover {
+  color: var(--accent);
+}
+.host-details .top-process {
+  margin: 0 var(--pad) 14px;
+}
+@container (max-width: 305px) {
+  .host-usage {
+    font-size: 12px;
+    column-gap: 6px;
+  }
+  .host-usage small {
+    font-size: 10.5px;
+  }
+  .host-foot {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .host-foot a,
+  .host-foot span {
+    gap: 4px;
+  }
+}
+@media (max-width: 740px) {
+  .host-bars {
+    padding-block: 14px;
+    gap: 10px;
+  }
+  .host-head {
+    min-height: 120px;
+  }
+  .host-art {
+    width: 142px;
+  }
+  .host-id {
+    max-width: calc(100% - 133px);
+  }
+  .host-foot {
+    min-height: 42px;
+  }
+}
+@media (min-width: 1650px) {
+  .wall .host-usage,
+  .wall .host-usage strong {
+    font-size: 16px;
+  }
+  .wall .host-usage small,
+  .wall .host-foot {
+    font-size: 14px;
+  }
+}

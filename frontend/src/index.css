@@ -386,143 +386,6 @@ select:hover {
 .hosts:has(> :nth-child(4)) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.host-card {
-  display: flex;
-  flex-direction: column;
-  --pad: clamp(16px, 1.55vw, 25px);
-  transition: border-color 0.15s;
-}
-.host-card:hover {
-  border-color: color-mix(in srgb, var(--host) 52%, var(--line));
-}
-.host-details {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  padding: var(--pad);
-  border-radius: var(--radius) var(--radius) 0 0;
-}
-.host-waiting {
-  flex: 1;
-}
-.host-details:hover {
-  color: var(--ink);
-}
-.host-details:hover h2,
-.host-details:hover h2 svg {
-  color: var(--host);
-}
-.host-head {
-  gap: 12px;
-}
-.host-head > div {
-  min-width: 0;
-}
-.host-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 17px;
-}
-.host-head h2 svg {
-  color: var(--muted);
-}
-.host-head .pill {
-  margin-left: auto;
-}
-.host-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 43px;
-  height: 43px;
-  border-radius: 12px;
-  color: var(--host);
-  background: color-mix(in srgb, var(--host) 10%, var(--surface));
-}
-.host-os {
-  font-size: 12px;
-  margin-top: 3px;
-  color: var(--muted);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.host-bars {
-  display: grid;
-  gap: 17px;
-  margin-top: 25px;
-}
-.host-usage {
-  display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) 59px;
-  gap: 12px;
-  align-items: start;
-  font-size: 13px;
-}
-.host-usage > span {
-  font-weight: 530;
-  gap: 7px;
-}
-.host-usage svg,
-.host-foot svg {
-  width: 15px;
-  height: 15px;
-  color: var(--muted);
-}
-.host-usage strong {
-  text-align: right;
-  font-weight: 610;
-  white-space: nowrap;
-}
-.host-usage small {
-  display: block;
-  margin-top: 5px;
-  color: var(--muted);
-  line-height: 1.2;
-  font-size: 11.5px;
-}
-.track {
-  height: 6px;
-  background: var(--soft);
-  border-radius: 8px;
-  overflow: hidden;
-  margin-top: 7px;
-}
-.track div {
-  height: 100%;
-  border-radius: 8px;
-  background: var(--host);
-  transition: width 0.4s;
-}
-.high strong {
-  color: var(--warn);
-}
-.high .track div {
-  background: var(--warn);
-}
-.offline .host-bars {
-  opacity: 0.63;
-  --host: var(--muted);
-}
-.host-foot {
-  min-height: 50px;
-  border-top: 1px solid var(--line);
-  padding: 9px var(--pad);
-  font-size: 12px;
-  color: var(--muted);
-}
-.host-foot a,
-.host-foot span {
-  gap: 7px;
-}
-.host-foot a {
-  font-weight: 580;
-  color: var(--ink);
-}
-.host-foot a:hover {
-  color: var(--accent);
-}
 .issue-count {
   font-size: 11px;
   color: var(--bad);
@@ -890,19 +753,8 @@ a.event:hover {
   .main {
     padding-top: 40px;
   }
-  .host-bars {
-    gap: 20px;
-  }
-  .wall .host-usage {
-    font-size: 16px;
-    grid-template-columns: 72px 1fr 76px;
-  }
-  .wall .host-usage small,
-  .wall .host-foot {
-    font-size: 14px;
-  }
 }
-@media (max-width: 1279px) {
+@media (max-width: 1180px) {
   .hosts:has(> :nth-child(4)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -925,40 +777,6 @@ a.event:hover {
   }
   .hosts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (max-width: 1460px) {
-  .host-usage {
-    grid-template-columns: 55px minmax(0, 1fr) 54px;
-    gap: 7px;
-    font-size: 12px;
-  }
-  .host-usage small {
-    font-size: 10.5px;
-  }
-  .host-head {
-    gap: 8px;
-  }
-  .host-head h2 {
-    font-size: 15px;
-  }
-  .host-head .pill {
-    font-size: 10.5px;
-    padding: 4px 7px;
-  }
-  .host-icon {
-    width: 35px;
-    height: 35px;
-  }
-  .host-icon svg {
-    width: 19px;
-  }
-  .host-foot {
-    font-size: 11.5px;
-  }
-  .host-foot a,
-  .host-foot span {
-    gap: 5px;
   }
 }
 @media (max-width: 940px) {
@@ -999,32 +817,6 @@ a.event:hover {
 @media (max-width: 740px) {
   .hosts:has(> :nth-child(4)) {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .host-head h2 {
-    font-size: 17px;
-  }
-  .host-card {
-    --pad: 18px;
-  }
-  .host-bars {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
-    margin-top: 20px;
-  }
-  .host-usage {
-    grid-template-columns: auto auto;
-    gap: 2px 5px;
-    font-size: 13px;
-  }
-  .host-usage > div {
-    grid-area: 2/1/3/3;
-  }
-  .host-usage small {
-    font-size: 11.5px;
-  }
-  .host-foot {
-    min-height: 40px;
-    font-size: 12px;
   }
   .login {
     display: flex;
@@ -1136,12 +928,6 @@ a.event:hover {
   .wall-toolbar time {
     font-size: 14px;
   }
-  .host-bars {
-    gap: 13px;
-  }
-  .host-usage small {
-    line-height: 1.45;
-  }
 }
 @media (max-width: 560px) {
   .tools .button span {
@@ -1171,24 +957,6 @@ a.event:hover {
     flex-direction: column;
     gap: 4px;
     padding: 7px 3px;
-  }
-  .host-bars {
-    gap: 12px;
-  }
-  .host-card {
-    --pad: 15px;
-  }
-  .host-usage {
-    font-size: 12.5px;
-  }
-  .host-usage > span {
-    gap: 4px;
-  }
-  .host-usage small {
-    font-size: 10.5px;
-  }
-  .host-usage svg {
-    display: none;
   }
   .choices {
     gap: 5px;
@@ -1245,30 +1013,6 @@ a.event:hover {
   }
 }
 @media (max-width: 410px) {
-  .host-usage {
-    font-size: 11px;
-  }
-  .host-usage small {
-    font-size: 10px;
-  }
-  .host-bars {
-    gap: 9px;
-  }
-  .host-head h2 {
-    font-size: 15px;
-  }
-  .host-foot {
-    font-size: 11px;
-  }
-  .host-head .pill {
-    font-size: 10px;
-  }
-  .host-os {
-    font-size: 11px;
-  }
-  .host-head h2 svg {
-    display: none;
-  }
   .issue-count {
     font-size: 10px;
   }
@@ -1278,33 +1022,9 @@ a.event:hover {
   .wall-toolbar .brand img {
     display: none;
   }
-  .host-usage strong {
-    font-size: 11px;
-  }
   .signin {
     font-size: 13px;
     padding: 15px;
-  }
-}
-@media (max-width: 355px) {
-  .host-bars {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .host-usage {
-    grid-template-columns: 50px 1fr 48px;
-    gap: 7px;
-  }
-  .host-usage > div {
-    grid-area: auto;
-  }
-  .host-foot svg {
-    display: none;
-  }
-  .host-usage svg {
-    display: inline;
-  }
-  .host-usage strong {
-    font-size: 11.5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
