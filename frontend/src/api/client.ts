@@ -1,5 +1,6 @@
 export type DiskMetric = {
   mount: string;
+  label?: string | null;
   available_bytes?: number | null;
   used_bytes: number;
   total_bytes: number;
@@ -47,6 +48,7 @@ export type GpuInfo = {
 export type NetInterface = { name: string; rx_bytes: number; tx_bytes: number };
 
 export type HostExtras = {
+  docker_available?: boolean | null;
   temperatures: TemperatureReading[];
   gpus: GpuInfo[];
   net_interfaces: NetInterface[];

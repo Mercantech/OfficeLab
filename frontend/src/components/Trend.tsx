@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fetchCompare, type ServerSummary } from "../api/client";
-import { serverLabel } from "../utils/format";
+import { isWindows, serverLabel } from "../utils/format";
 import { type ChartRange, type SeriesKey, formatChartTick } from "../utils/charts";
 import { usePolling } from "../usePolling";
 import { RangeSelect, decimal } from "./Controls";
@@ -13,10 +13,13 @@ const periods = { "1h": 30, "6h": 30, "24h": 120, "7d": 900, "30d": 3600 };
 
 export default function Trend({ servers, full = false }: { servers: ServerSummary[]; full?: boolean }) {
   const [range, setRange] = useState<ChartRange>(full ? "24h" : "1h");
-  const [metric, setMetric] = useState<SeriesKey>("cpu_percent");
-  const ids = servers.map((s) => s.id).join(",");
+  const [requested, setMetric] = useState<SeriesKey>("cpu_percent");
+  const supportsLoad = servers.some(s => !isWindows(s));
+  const metric = requested === "load_1" && !supportsLoad ? "cpu_percent" : requested;
+  const visible = metric === "load_1" ? servers.filter(s => !isWindows(s)) : servers;
+  const ids = visible.map((s) => s.id).join(",");
   const { data, error, refresh } = usePolling(
-    useCallback(() => fetchCompare(ids.split(","), range), [ids, range]),
+    useCallback(() => ids ? fetchCompare(ids.split(","), range) : Promise.resolve({ range, series: [] }), [ids, range]),
     range === "1h" ? 30000 : 90000,
   );
   const rows = useMemo(() => {
@@ -29,6 +32,7 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
       map.set(ts, row);
     };
     for (const s of data.series) {
+      if (!ids.split(",").includes(s.server_id)) continue;
       for (const p of s.points) {
         const ts = Math.floor(Date.parse(p.collected_at) / size) * size;
         add(ts, s.server_id, p[metric]);
@@ -40,7 +44,7 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
     const grid: Record<string, number | null>[] = [];
     for (let t = keys[0]; t <= keys[keys.length - 1]; t += size) grid.push(map.get(t) ?? { ts: t });
     return grid;
-  }, [data, metric, range]);
+  }, [data, metric, range, ids]);
   const unit = metric === "load_1" ? "" : " %";
   return (
     <section className="panel trend">
@@ -50,7 +54,7 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
       </div>
       <div className="split trend-actions">
         <div className="legend">
-          {servers.map((s) => (
+          {visible.map((s) => (
             <span key={s.id}>
               <i style={{ background: lineColor(s.id) }} />
               {serverLabel(s)}
@@ -62,7 +66,7 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
           value={metric}
           onChange={(e) => setMetric(e.target.value as SeriesKey)}
         >
-          {Object.entries(metrics).map(([v, label]) => (
+          {Object.entries(metrics).filter(([v]) => v !== "load_1" || supportsLoad).map(([v, label]) => (
             <option key={v} value={v}>
               {label}
             </option>
@@ -111,7 +115,7 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
                 labelFormatter={(t) => new Date(Number(t)).toLocaleString("da-DK")}
                 formatter={(v: number, name: string) => [decimal(v) + unit, name]}
               />
-              {servers.map((s) => (
+              {visible.map((s) => (
                 <Line
                   key={s.id}
                   dataKey={s.id}
@@ -128,7 +132,7 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
           </ResponsiveContainer>
         </div>
       ) : (
-        !error && <div className="empty">{data ? "Ingen målinger i perioden" : "Henter historik…"}</div>
+        !error && <div className="empty">{!ids ? "Afventer første måling" : data ? "Ingen målinger i perioden" : "Henter historik…"}</div>
       )}
     </section>
   );

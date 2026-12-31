@@ -1,3 +1,17 @@
+import type { ServerSummary } from "../api/client";
+
+export function isWindows(server: ServerSummary) {
+  return server.id === "mags-pc" || /windows/i.test(server.hardware?.os_name ?? "");
+}
+
+export function hasDockerMetrics(server: ServerSummary) {
+  return server.latest != null && server.host_extras?.docker_available !== false;
+}
+
+export function awaitingData(server: ServerSummary) {
+  return !server.online && !server.last_seen_at && !server.latest;
+}
+
 export function formatBytes(n: number): string {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let value = n;
@@ -51,5 +65,5 @@ export function serverLabel(server: {
   hostname: string;
   display_name: string | null;
 }): string {
-  return server.display_name || server.hostname || server.id;
+  return server.display_name || (server.id === "mags-pc" ? "MAGS-PC" : server.hostname || server.id);
 }

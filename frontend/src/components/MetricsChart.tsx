@@ -27,6 +27,7 @@ type Props = {
   downtime?: DowntimeInterval[];
   height?: number;
   defaultSeries?: SeriesKey[];
+  showLoad?: boolean;
   title?: string;
 };
 
@@ -38,6 +39,7 @@ export default function MetricsChart({
   downtime = [],
   height = 340,
   defaultSeries = DEFAULT_SERIES,
+  showLoad = true,
   title = "Historik",
 }: Props) {
   const [active, setActive] = useState<SeriesKey[]>(defaultSeries);
@@ -98,6 +100,7 @@ export default function MetricsChart({
         </div>
         <div className="series-toggles">
           {(Object.keys(SERIES_META) as SeriesKey[]).map((key) => {
+            if (!showLoad && key === "load_1") return null;
             const on = active.includes(key);
             const meta = SERIES_META[key];
             return (

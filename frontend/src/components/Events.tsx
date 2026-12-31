@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { AlertEvent, ServerSummary, ServiceCheck } from "../api/client";
-import { serverLabel } from "../utils/format";
+import { awaitingData, serverLabel } from "../utils/format";
 import { stamp } from "./Controls";
 import { detailPath, problemPath } from "./ServerCard";
 import { isContainerIssue } from "./ContainerTable";
@@ -122,6 +122,7 @@ export function ServiceList({ checks, compact = false }: { checks: ServiceCheck[
 export function problems(servers: ServerSummary[], checks: ServiceCheck[]) {
   const list: { title: string; detail: string; path: string; urgent: boolean }[] = [];
   for (const s of servers) {
+    if (awaitingData(s)) continue;
     const name = serverLabel(s);
     if (!s.online) {
       list.push({

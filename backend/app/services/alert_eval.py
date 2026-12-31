@@ -58,6 +58,9 @@ def evaluate_alerts() -> list[str]:
         servers = list_servers(db)
         for server in servers:
             label = server.display_name or server.hostname or server.id
+            # A provisioned machine isn't down before its first heartbeat.
+            if server.last_seen_at is None:
+                continue
             if not server.online:
                 msg = f"🔴 **{label}** er offline"
                 if _should_alert(db, server.id, "offline", msg):

@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class DiskMetric(BaseModel):
     mount: str
+    label: str | None = Field(default=None, max_length=64)
     available_bytes: int | None = Field(default=None, ge=0)
     used_bytes: int = Field(ge=0)
     total_bytes: int = Field(ge=0)
@@ -63,6 +64,7 @@ class HardwareInfo(BaseModel):
 
 
 class HostExtras(BaseModel):
+    docker_available: bool | None = None
     temperatures: list[TemperatureReading] = Field(default_factory=list)
     gpus: list[GpuInfo] = Field(default_factory=list)
     net_interfaces: list[NetInterface] = Field(default_factory=list)
@@ -92,6 +94,7 @@ class IngestPayload(BaseModel):
     cpu_cores_logical: int | None = None
     cpu_freq_mhz: float | None = None
     os_name: str | None = None
+    docker_available: bool | None = None
     containers: list[ContainerInfo] = Field(default_factory=list)
     temperatures: list[TemperatureReading] = Field(default_factory=list)
     gpus: list[GpuInfo] = Field(default_factory=list)

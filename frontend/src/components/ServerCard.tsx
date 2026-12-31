@@ -9,19 +9,21 @@ import {
   HardDrive,
   Laptop,
   MemoryStick,
+  Monitor,
+  RadioTower,
   Server,
 } from "lucide-react";
 import type { ServerSummary } from "../api/client";
-import { formatBytes, serverLabel, formatUptime } from "../utils/format";
+import { formatBytes, serverLabel, formatUptime, hasDockerMetrics, isWindows, awaitingData } from "../utils/format";
 import { decimal, stamp } from "./Controls";
 import { isContainerIssue } from "./ContainerTable";
 
-const order = ["mainhost", "mags-laptop", "bigmachine"];
+const order = ["mainhost", "mags-laptop", "bigmachine", "mags-pc"];
 export function byHost(a: ServerSummary, b: ServerSummary) {
   return order.indexOf(a.id) - order.indexOf(b.id) || serverLabel(a).localeCompare(serverLabel(b));
 }
 export function lineColor(id: string) {
-  return ["var(--accent)", "var(--violet)", "var(--teal)"][order.indexOf(id)] ?? "var(--muted)";
+  return ["var(--accent)", "var(--violet)", "var(--teal)", "var(--orchid)"][order.indexOf(id)] ?? "var(--muted)";
 }
 export const detailPath = (s: ServerSummary) => "/servers/" + encodeURIComponent(s.id);
 export const problemPath = (s: ServerSummary) => detailPath(s) + "?filter=issues#containers";
@@ -66,13 +68,16 @@ export default function ServerCard({
   stale?: boolean;
 }) {
   const m = s.latest;
-  const Icon = s.id === "mags-laptop" ? Laptop : s.id === "mainhost" ? Cloud : Server;
+  const pending = awaitingData(s);
+  const Icon = isWindows(s) ? Monitor : s.id === "mags-laptop" ? Laptop : s.id === "mainhost" ? Cloud : Server;
+  const docker = hasDockerMetrics(s);
   const issues = s.containers.filter(isContainerIssue).length;
   const free = freeDisk(s);
+  const drive = m?.disks.find((d) => d.mount === "/")?.label;
   const threads = s.hardware?.cpu_cores_logical;
   const top =
     wall &&
-    s.online &&
+    s.online && docker &&
     s.containers
       .filter((c) => c.state === "running" && c.cpu_percent != null)
       .sort((a, b) => b.cpu_percent! - a.cpu_percent!)[0];
@@ -90,14 +95,21 @@ export default function ServerCard({
             <h2>
               {serverLabel(s)} <ArrowUpRight size={15} />
             </h2>
-            <div className="host-os">{s.hardware?.os_name || s.hostname}</div>
+            <div className="host-os" title={s.hardware?.os_name ?? undefined}>
+              {pending ? "Registreret" : s.hardware?.os_name?.replace(/^Microsoft Windows/i, "Windows") || s.hostname}
+            </div>
           </div>
-          <span className={"pill " + (stale ? "warn" : s.online ? "good" : "bad")}>
+          <span className={"pill " + (stale ? "warn" : pending ? "muted" : s.online ? "good" : "bad")}>
             <i />
-            {stale ? "Ukendt" : s.online ? "Online" : "Offline"}
+            {stale ? "Ukendt" : pending ? "Afventer" : s.online ? "Online" : "Offline"}
           </span>
         </div>
-        <div className="host-bars">
+        {pending ? (
+          <div className="empty host-waiting">
+            <RadioTower size={24} />
+            Afventer første måling
+          </div>
+        ) : <div className="host-bars">
           <Usage label="CPU" icon={Cpu} value={m?.cpu_percent} info={threads ? threads + " tråde" : "—"} />
           <Usage
             label="RAM"
@@ -110,7 +122,7 @@ export default function ServerCard({
             }
           />
           <Usage
-            label="Disk"
+            label={drive || "Disk"}
             icon={HardDrive}
             value={m?.disk_total_bytes ? m.disk_percent : undefined}
             info={
@@ -121,7 +133,7 @@ export default function ServerCard({
                   : "—"
             }
           />
-        </div>
+        </div>}
         {top && (
           <div className="top-process">
             <span>Højest CPU</span>
@@ -130,12 +142,18 @@ export default function ServerCard({
           </div>
         )}
       </Link>
-      <div className="host-foot">
-        <Link to={issues ? problemPath(s) : detailPath(s) + "#containers"} title="Vis containere">
-          <Boxes />
-          {s.container_running}/{s.container_count}
-          {issues > 0 && <b className="issue-count">{issues} fejl</b>}
-        </Link>
+      {!pending && <div className="host-foot">
+        {docker && s.online ? (
+          <Link to={issues ? problemPath(s) : detailPath(s) + "#containers"} title="Vis containere">
+            <Boxes />
+            {s.container_running}/{s.container_count}
+            {issues > 0 && <b className="issue-count">{issues} fejl</b>}
+          </Link>
+        ) : (
+          <span title={s.online ? "Docker er ikke tilgængelig" : "Sidste registrerede måling"}>
+            {s.online ? <><Boxes /> Docker utilgængelig</> : "Senest set"}
+          </span>
+        )}
         <span title={s.online ? "Oppetid" : "Senest set"}>
           <Clock3 />
           {!s.online
@@ -146,7 +164,7 @@ export default function ServerCard({
               ? formatUptime(m.uptime_seconds)
               : "—"}
         </span>
-      </div>
+      </div>}
     </article>
   );
 }

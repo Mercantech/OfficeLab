@@ -21,7 +21,7 @@ import { RangeSelect } from "../components/Controls";
 import MetricsChart from "../components/MetricsChart";
 import { usePolling } from "../usePolling";
 import type { ChartRange } from "../utils/charts";
-import { formatBytes, formatCpuPower, formatUptime, serverLabel } from "../utils/format";
+import { formatBytes, formatCpuPower, formatUptime, hasDockerMetrics, isWindows, serverLabel, awaitingData } from "../utils/format";
 import "../server.css";
 
 const decimal = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 1 });
@@ -59,7 +59,8 @@ function Usage({
 function ServerStats({ server }: { server: ServerSummary }) {
   const { latest: m, hardware, container_running: running, container_count: total } = server;
   const issues = server.containers.filter(isContainerIssue).length;
-  const available = m?.disks.find((d) => d.mount === "/")?.available_bytes;
+  const root = m?.disks.find((d) => d.mount === "/");
+  const available = root?.available_bytes;
   const disk =
     available != null
       ? formatBytes(available) + " ledig"
@@ -84,12 +85,18 @@ function ServerStats({ server }: { server: ServerSummary }) {
         }
       />
       <Usage
-        label="Disk"
+        label={root?.label ? "Systemdisk " + root.label : "Disk"}
         icon={HardDrive}
         value={m?.disk_total_bytes ? m.disk_percent : undefined}
         detail={disk}
       />
-      <Link to={issues ? "?filter=issues#containers" : "#containers"} className="sd-stat sd-docker">
+      {!hasDockerMetrics(server) ? (
+        <div className="sd-stat">
+          <span><Boxes size={16} aria-hidden /> Docker</span>
+          <strong>—</strong>
+          <small>{m ? "Ikke tilgængelig" : "Afventer måling"}</small>
+        </div>
+      ) : <Link to={issues ? "?filter=issues#containers" : "#containers"} className="sd-stat sd-docker">
         <span>
           <Boxes size={16} aria-hidden />
           Docker
@@ -102,7 +109,7 @@ function ServerStats({ server }: { server: ServerSummary }) {
         <small className={issues ? "sd-danger" : ""}>
           {issues ? issues + " med fejl" : total ? "Kørende containere" : "Ingen registreret"}
         </small>
-      </Link>
+      </Link>}
     </section>
   );
 }
@@ -115,9 +122,9 @@ function SystemInfo({ server }: { server: ServerSummary }) {
     ["OS", hardware?.os_name],
     ["CPU", hardware?.cpu_model],
     ["Kapacitet", formatCpuPower(hardware)],
-    ["Belastning 1 / 5 / 15 min.", m && [m.load_1, m.load_5, m.load_15].map(load.format).join(" · ")],
+    ...(isWindows(server) ? [] : [["Belastning 1 / 5 / 15 min.", m && [m.load_1, m.load_5, m.load_15].map(load.format).join(" · ")]]),
     [
-      "Disk i brug",
+      isWindows(server) ? "Systemdisk i brug" : "Disk i brug",
       m?.disk_total_bytes ? formatBytes(m.disk_used_bytes) + " af " + formatBytes(m.disk_total_bytes) : null,
     ],
     ["Netværk ind / ud", m && formatBytes(m.net_rx_bytes) + " / " + formatBytes(m.net_tx_bytes)],
@@ -139,9 +146,35 @@ function SystemInfo({ server }: { server: ServerSummary }) {
 
 function HostDetails({ server }: { server: ServerSummary }) {
   const { net_interfaces: nics = [], temperatures = [], gpus = [] } = server.host_extras ?? {};
-  if (!nics.length && !temperatures.length && !gpus.length) return null;
+  const drives = server.latest?.disks ?? [];
+  const showDisks = drives.length > 1 || (drives.length > 0 && isWindows(server));
+  if (!showDisks && !nics.length && !temperatures.length && !gpus.length) return null;
   return (
     <div className="sd-more">
+      {showDisks && (
+        <details className="panel" open>
+          <summary>
+            <HardDrive size={16} />
+            Lokale drev <span>{drives.length}</span>
+            <ChevronDown size={16} />
+          </summary>
+          <table>
+            <thead>
+              <tr><th>Drev</th><th>I brug</th><th>Ledig</th><th>I alt</th></tr>
+            </thead>
+            <tbody>
+              {drives.map((d) => (
+                <tr key={d.mount}>
+                  <th scope="row">{d.label || d.mount}</th>
+                  <td>{formatBytes(d.used_bytes)}</td>
+                  <td>{d.available_bytes != null ? formatBytes(d.available_bytes) : "—"}</td>
+                  <td>{formatBytes(d.total_bytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
       {!!nics.length && (
         <details className="panel">
           <summary>
@@ -176,7 +209,7 @@ function HostDetails({ server }: { server: ServerSummary }) {
         </details>
       )}
       {(!!temperatures.length || !!gpus.length) && (
-        <details className="panel">
+        <details className="panel" open={isWindows(server) && gpus.length > 0}>
           <summary>
             <Thermometer size={16} />
             Sensorer og GPU <span>{temperatures.length + gpus.length}</span>
@@ -261,7 +294,12 @@ function ServerDetails({ id }: { id: string }) {
           Henter server …
         </p>
       )}
-      {server && (
+      {server && awaitingData(server) ? (
+        <>
+          <h1 className="page-title">{serverLabel(server)}</h1>
+          <div className="panel empty"><Clock3/>Afventer første måling</div>
+        </>
+      ) : server && (
         <>
           <div className="sd-title">
             <h1 className="page-title">{serverLabel(server)}</h1>
@@ -271,7 +309,7 @@ function ServerDetails({ id }: { id: string }) {
             {server.latest && (
               <span className="sd-uptime">
                 <Clock3 size={15} />
-                Oppetid {formatUptime(server.latest.uptime_seconds)}
+                {server.online ? "Oppetid" : "Sidst målt oppetid"} {formatUptime(server.latest.uptime_seconds)}
               </span>
             )}
           </div>
@@ -296,6 +334,7 @@ function ServerDetails({ id }: { id: string }) {
               ) : (
                 <MetricsChart
                   title="Ressourceforbrug"
+                  showLoad={!isWindows(server)}
                   points={series?.points ?? []}
                   range={range}
                   downtime={series?.downtime ?? []}
@@ -306,11 +345,11 @@ function ServerDetails({ id }: { id: string }) {
             <SystemInfo server={server} />
           </div>
           <HostDetails server={server} />
-          <ContainerTable
+          {hasDockerMetrics(server) && <ContainerTable
             containers={server.containers}
             running={server.container_running}
             total={server.container_count}
-          />
+          />}
         </>
       )}
     </div>

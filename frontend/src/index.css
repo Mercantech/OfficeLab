@@ -13,6 +13,7 @@
   --bad: #c73448;
   --violet: #8b51d3;
   --teal: #008683;
+  --orchid: #b03787;
   --radius: 16px;
   --shadow: 0 2px 3px #14295603, 0 5px 16px #16275404;
   --tint: color-mix(in srgb, var(--accent) 8%, var(--surface));
@@ -39,6 +40,7 @@
   --bad: #ff899b;
   --violet: #c3a0ff;
   --teal: #4ed1ca;
+  --orchid: #f490cf;
   --shadow: none;
 }
 * {
@@ -381,7 +383,12 @@ select:hover {
 .hosts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
+.hosts:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .host-card {
+  display: flex;
+  flex-direction: column;
   --pad: clamp(16px, 1.55vw, 25px);
   transition: border-color 0.15s;
 }
@@ -389,9 +396,14 @@ select:hover {
   border-color: color-mix(in srgb, var(--host) 52%, var(--line));
 }
 .host-details {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   padding: var(--pad);
   border-radius: var(--radius) var(--radius) 0 0;
+}
+.host-waiting {
+  flex: 1;
 }
 .host-details:hover {
   color: var(--ink);
@@ -890,6 +902,11 @@ a.event:hover {
     font-size: 14px;
   }
 }
+@media (max-width: 1279px) {
+  .hosts:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 1110px) {
   .shell {
     width: 95%;
@@ -906,6 +923,11 @@ a.event:hover {
   .mast nav a {
     padding: 10px 9px;
   }
+  .hosts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1460px) {
   .host-usage {
     grid-template-columns: 55px minmax(0, 1fr) 54px;
     gap: 7px;
@@ -938,9 +960,6 @@ a.event:hover {
   .host-foot span {
     gap: 5px;
   }
-  .hosts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 @media (max-width: 940px) {
   .shell {
@@ -970,6 +989,17 @@ a.event:hover {
   .secondary-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .login-main {
+    padding: 18px 22px;
+  }
+  .login-body p {
+    font-size: 14px;
+  }
+}
+@media (max-width: 740px) {
+  .hosts:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .host-head h2 {
     font-size: 17px;
   }
@@ -996,14 +1026,6 @@ a.event:hover {
     min-height: 40px;
     font-size: 12px;
   }
-  .login-main {
-    padding: 18px 22px;
-  }
-  .login-body p {
-    font-size: 14px;
-  }
-}
-@media (max-width: 740px) {
   .login {
     display: flex;
     flex-direction: column;

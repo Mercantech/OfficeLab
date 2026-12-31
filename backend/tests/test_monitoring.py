@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from app.services import metrics
-from app.schemas.metrics import ContainerInfo
+from app.schemas.metrics import ContainerInfo, IngestPayload
 from app.services.alert_eval import _container_issue
 
 
@@ -44,3 +44,24 @@ def test_container_alerts_distinguish_job_completion_from_failure():
     assert _container_issue(ContainerInfo(state="restarting"))
     assert not _container_issue(ContainerInfo(state="running", status="Up 2 days (healthy)"))
     assert not _container_issue(ContainerInfo(state="exited", status="Exited (0) 10 seconds ago"))
+
+
+def test_windows_agent_preserves_drive_letters_and_docker_availability():
+    db = Mock()
+    db.get.return_value = None
+    payload = IngestPayload(
+        server_id="mags-pc", display_name="MAGS-PC", hostname="MAGS",
+        os_name="Windows 11 Pro", docker_available=False,
+        disk_used_bytes=40, disk_total_bytes=100,
+        disks=[
+            {"mount": "/", "label": "C:", "used_bytes": 40, "total_bytes": 100, "available_bytes": 60},
+            {"mount": "D:", "label": "D:", "used_bytes": 80, "total_bytes": 100, "available_bytes": 20},
+        ],
+    )
+    server = metrics.ingest_metrics(db, payload)
+    sample = db.add.call_args.args[0]
+    summary = metrics._to_summary(server, sample)
+    assert summary.online and summary.host_extras.docker_available is False
+    assert summary.latest.disk_percent == 40
+    assert [disk.label for disk in summary.latest.disks] == ["C:", "D:"]
+    assert metrics._parse_host_extras({}).docker_available is None

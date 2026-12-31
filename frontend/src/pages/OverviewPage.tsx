@@ -6,7 +6,7 @@ import ServerCard, { byHost, freeDisk } from "../components/ServerCard";
 import { AlarmList, Issues, problems, ServiceList } from "../components/Events";
 import { Notice, Refresh, ThemeToggle, time, Wordmark, decimal } from "../components/Controls";
 import Trend from "../components/Trend";
-import { formatBytes } from "../utils/format";
+import { awaitingData, formatBytes, hasDockerMetrics } from "../utils/format";
 import { usePolling } from "../usePolling";
 
 async function loadOverview() {
@@ -62,6 +62,8 @@ export default function OverviewPage({ wall = false }: { wall?: boolean }) {
   const poll = usePolling(loadOverview);
   const { servers = [], checks = [], alerts = [] } = poll.data ?? {};
   const online = servers.filter((s) => s.online);
+  const pending = servers.filter(awaitingData).length;
+  const dockerHosts = online.filter(hasDockerMetrics);
   const free = online.map(freeDisk);
   const alertsNow = problems(servers, checks);
   return (
@@ -72,11 +74,12 @@ export default function OverviewPage({ wall = false }: { wall?: boolean }) {
           <h1>{wall ? "Serverstatus" : "Driftsoverblik"}</h1>
           {servers.length > 0 && !poll.error && (
             <div className="facts">
-              <span className={online.length === servers.length ? "good" : "bad"}>
+              <span className={online.length + pending < servers.length ? "bad" : pending ? "muted" : "good"}>
                 <i />
                 {online.length} af {servers.length} online
               </span>
-              <span>{online.reduce((n, s) => n + s.container_running, 0)} containere i drift</span>
+              {pending > 0 && <span>{pending} afventer</span>}
+              {!!dockerHosts.length && <span>{dockerHosts.reduce((n, s) => n + s.container_running, 0)} containere i drift</span>}
               {wall && online.length > 0 && (
                 <span>
                   Gns. CPU{" "}
@@ -91,8 +94,8 @@ export default function OverviewPage({ wall = false }: { wall?: boolean }) {
               )}
               {free.length > 0 && free.every((n) => n != null) && (
                 <span>
-                  {formatBytes(free.reduce<number>((n, f) => n + (f ?? 0), 0))} ledig disk
-                  {online.length < servers.length ? " på onlineværter" : ""}
+                  {formatBytes(free.reduce<number>((n, f) => n + (f ?? 0), 0))} ledig på systemdiske
+                  {online.length < servers.length ? " (online)" : ""}
                 </span>
               )}
             </div>
@@ -112,7 +115,7 @@ export default function OverviewPage({ wall = false }: { wall?: boolean }) {
             ))}
           </div>
           <div className="primary-grid">
-            <Trend servers={servers} />
+            <Trend servers={servers.filter(s => !awaitingData(s))} />
             <Issues list={alertsNow} />
           </div>
           <div className="secondary-grid">

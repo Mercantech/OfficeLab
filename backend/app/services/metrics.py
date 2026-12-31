@@ -63,7 +63,10 @@ def _parse_host_extras(raw) -> HostExtras:
     temps = [TemperatureReading(**t) for t in raw.get("temperatures") or [] if isinstance(t, dict)]
     gpus = [GpuInfo(**g) for g in raw.get("gpus") or [] if isinstance(g, dict)]
     ifaces = [NetInterface(**n) for n in raw.get("net_interfaces") or [] if isinstance(n, dict)]
-    return HostExtras(temperatures=temps, gpus=gpus, net_interfaces=ifaces)
+    return HostExtras(
+        temperatures=temps, gpus=gpus, net_interfaces=ifaces,
+        docker_available=raw.get("docker_available"),
+    )
 
 
 def _hardware_from(server: Server, latest: MetricSample | None) -> HardwareInfo:
@@ -162,6 +165,7 @@ def ingest_metrics(db: Session, payload: IngestPayload) -> Server:
 
     containers_payload = [c.model_dump() for c in payload.containers]
     host_extras = {
+        "docker_available": payload.docker_available,
         "temperatures": [t.model_dump() for t in payload.temperatures],
         "gpus": [g.model_dump() for g in payload.gpus],
         "net_interfaces": [n.model_dump() for n in payload.net_interfaces],

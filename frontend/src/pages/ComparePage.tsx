@@ -6,7 +6,7 @@ import { Notice, Refresh, decimal } from "../components/Controls";
 import { byHost, detailPath, freeDisk } from "../components/ServerCard";
 import Trend from "../components/Trend";
 import { usePolling } from "../usePolling";
-import { serverLabel, formatBytes, formatUptime } from "../utils/format";
+import { serverLabel, formatBytes, formatUptime, hasDockerMetrics, awaitingData } from "../utils/format";
 
 export default function ComparePage() {
   const poll = usePolling(fetchServers);
@@ -40,7 +40,7 @@ export default function ComparePage() {
               </button>
             ))}
           </div>
-          <Trend servers={selected} full />
+          <Trend servers={selected.filter(s => !awaitingData(s))} full />
           <div className="panel compare">
             <table>
               <thead>
@@ -58,14 +58,14 @@ export default function ComparePage() {
                     <tr key={s.id}>
                       <td>
                         <Link to={detailPath(s)}>{serverLabel(s)}</Link>
-                        {!s.online && <small className="bad"> · Offline</small>}
+                        {awaitingData(s) ? <small className="muted"> · Afventer</small> : !s.online && <small className="bad"> · Offline</small>}
                       </td>
                       {[m?.cpu_percent, m?.ram_percent, m?.disk_percent].map((x, i) => (
                         <td key={i}>{x == null ? "—" : decimal(x) + " %"}</td>
                       ))}
                       <td>{free == null ? "—" : formatBytes(free)}</td>
                       <td>
-                        {s.container_running}/{s.container_count}
+                        {hasDockerMetrics(s) ? `${s.container_running}/${s.container_count}` : "—"}
                       </td>
                       <td>{m ? formatUptime(m.uptime_seconds) : "—"}</td>
                     </tr>
