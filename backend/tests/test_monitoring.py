@@ -3,6 +3,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from app.services import metrics
+from app.schemas.metrics import ContainerInfo
+from app.services.alert_eval import _container_issue
 
 
 def test_new_agent_is_visible_when_no_measurement_has_arrived(monkeypatch):
@@ -34,3 +36,11 @@ def test_history_does_not_count_downsampling_as_an_outage(monkeypatch):
     [outage] = metrics._compute_downtime(samples, now)
     assert outage.start == now - timedelta(seconds=75)
     assert outage.end is None
+
+
+def test_container_alerts_distinguish_job_completion_from_failure():
+    assert _container_issue(ContainerInfo(state="exited", status="Exited (137) 2 hours ago"))
+    assert _container_issue(ContainerInfo(state="running", status="Up 4 days (unhealthy)"))
+    assert _container_issue(ContainerInfo(state="restarting"))
+    assert not _container_issue(ContainerInfo(state="running", status="Up 2 days (healthy)"))
+    assert not _container_issue(ContainerInfo(state="exited", status="Exited (0) 10 seconds ago"))

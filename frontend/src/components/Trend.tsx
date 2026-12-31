@@ -8,7 +8,8 @@ import { RangeSelect, decimal } from "./Controls";
 import { lineColor } from "./ServerCard";
 
 const metrics = { cpu_percent: "CPU", ram_percent: "RAM", disk_percent: "Disk", load_1: "Belastning" };
-const periods = { "1h": 15, "6h": 30, "24h": 120, "7d": 900, "30d": 3600 };
+// Two agent intervals per short bucket tolerate scheduling jitter without interpolating data.
+const periods = { "1h": 30, "6h": 30, "24h": 120, "7d": 900, "30d": 3600 };
 
 export default function Trend({ servers, full = false }: { servers: ServerSummary[]; full?: boolean }) {
   const [range, setRange] = useState<ChartRange>(full ? "24h" : "1h");
@@ -28,13 +29,9 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
       map.set(ts, row);
     };
     for (const s of data.series) {
-      let last: number | undefined;
       for (const p of s.points) {
         const ts = Math.floor(Date.parse(p.collected_at) / size) * size;
-        if (last !== undefined && ts - last > Math.max(45000, size * 1.5))
-          add(last + size, s.server_id, null);
         add(ts, s.server_id, p[metric]);
-        last = ts;
       }
     }
     const keys = [...map.keys()].sort((a, b) => a - b);
@@ -122,7 +119,7 @@ export default function Trend({ servers, full = false }: { servers: ServerSummar
                   name={serverLabel(s)}
                   stroke={lineColor(s.id)}
                   strokeWidth={2}
-                  dot={rows.length < 4 ? { r: 3 } : false}
+                  dot={rows.filter((row) => row[s.id] != null).length < 4 ? { r: 3 } : false}
                   activeDot={{ r: 4 }}
                   isAnimationActive={false}
                 />

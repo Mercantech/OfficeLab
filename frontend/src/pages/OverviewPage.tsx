@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { fetchAlerts, fetchChecks, fetchServers } from "../api/client";
 import ServerCard, { byHost, freeDisk } from "../components/ServerCard";
 import { AlarmList, Issues, problems, ServiceList } from "../components/Events";
-import { Notice, Refresh, ThemeToggle, time, Wordmark } from "../components/Controls";
+import { Notice, Refresh, ThemeToggle, time, Wordmark, decimal } from "../components/Controls";
 import Trend from "../components/Trend";
 import { formatBytes } from "../utils/format";
 import { usePolling } from "../usePolling";
@@ -70,13 +70,25 @@ export default function OverviewPage({ wall = false }: { wall?: boolean }) {
       <div className="page-heading">
         <div>
           <h1>{wall ? "Serverstatus" : "Driftsoverblik"}</h1>
-          {servers.length > 0 && (
+          {servers.length > 0 && !poll.error && (
             <div className="facts">
               <span className={online.length === servers.length ? "good" : "bad"}>
                 <i />
                 {online.length} af {servers.length} online
               </span>
               <span>{online.reduce((n, s) => n + s.container_running, 0)} containere i drift</span>
+              {wall && online.length > 0 && (
+                <span>
+                  Gns. CPU{" "}
+                  {decimal(online.reduce((sum, s) => sum + (s.latest?.cpu_percent ?? 0), 0) / online.length)}{" "}
+                  %
+                </span>
+              )}
+              {wall && checks.length > 0 && (
+                <span>
+                  {checks.filter((c) => c.ok).length} af {checks.length} tjenester OK
+                </span>
+              )}
               {free.length > 0 && free.every((n) => n != null) && (
                 <span>
                   {formatBytes(free.reduce<number>((n, f) => n + (f ?? 0), 0))} ledig disk
@@ -96,7 +108,7 @@ export default function OverviewPage({ wall = false }: { wall?: boolean }) {
         <>
           <div className="hosts">
             {servers.map((s) => (
-              <ServerCard key={s.id} server={s} />
+              <ServerCard key={s.id} server={s} wall={wall} stale={Boolean(poll.error)} />
             ))}
           </div>
           <div className="primary-grid">

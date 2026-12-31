@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import re
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,11 +12,19 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db.session import SessionLocal
 from app.models import AlertState
+from app.schemas.metrics import ContainerInfo
 from app.services.alerts import record_alert
 from app.services.metrics import list_servers
-from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
+
+
+def _container_issue(container: ContainerInfo) -> bool:
+    return (
+        container.state.lower() in {"restarting", "dead"}
+        or re.match(r"^exited \([1-9]\d*\)", container.status, re.IGNORECASE) is not None
+        or re.search(r"\bunhealthy\b", container.status, re.IGNORECASE) is not None
+    )
 
 
 def _should_alert(db: Session, server_id: str, kind: str, message: str) -> bool:
@@ -22,6 +32,8 @@ def _should_alert(db: Session, server_id: str, kind: str, message: str) -> bool:
     state = db.scalar(
         select(AlertState).where(AlertState.server_id == server_id, AlertState.kind == kind)
     )
+    if kind == "container" and state and state.last_message == message:
+        return False
     if state and state.last_alerted_at:
         last = state.last_alerted_at
         if last.tzinfo is None:
@@ -54,12 +66,20 @@ def evaluate_alerts() -> list[str]:
             latest = server.latest
             if latest is None:
                 continue
-            broken = [c for c in server.containers if c.state in {"restarting", "dead"}
-                      or "(unhealthy)" in c.status.lower()]
+            broken = sorted(c.name for c in server.containers if _container_issue(c))
             if broken:
-                msg = f"**{label}** · {len(broken)} containerfejl · " + ", ".join(c.name for c in broken[:3])
+                msg = f"**{label}** · {len(broken)} containerfejl · " + ", ".join(broken[:3])
                 if _should_alert(db, server.id, "container", msg):
                     messages.append(msg)
+            elif server.containers:
+                # Rearm notifications after recovery, not on a missing Docker inventory.
+                prior = db.scalar(select(AlertState).where(
+                    AlertState.server_id == server.id, AlertState.kind == "container"
+                ))
+                if prior and prior.last_message:
+                    prior.last_message = None
+                    prior.last_alerted_at = None
+                    db.commit()
             checks = [
                 ("cpu", latest.cpu_percent, settings.alert_cpu_percent, f"CPU {latest.cpu_percent:.0f}%"),
                 ("ram", latest.ram_percent, settings.alert_ram_percent, f"RAM {latest.ram_percent:.0f}%"),

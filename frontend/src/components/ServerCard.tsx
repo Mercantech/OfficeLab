@@ -56,12 +56,26 @@ function Usage({
   );
 }
 
-export default function ServerCard({ server: s }: { server: ServerSummary }) {
+export default function ServerCard({
+  server: s,
+  wall,
+  stale,
+}: {
+  server: ServerSummary;
+  wall?: boolean;
+  stale?: boolean;
+}) {
   const m = s.latest;
   const Icon = s.id === "mags-laptop" ? Laptop : s.id === "mainhost" ? Cloud : Server;
   const issues = s.containers.filter(isContainerIssue).length;
   const free = freeDisk(s);
   const threads = s.hardware?.cpu_cores_logical;
+  const top =
+    wall &&
+    s.online &&
+    s.containers
+      .filter((c) => c.state === "running" && c.cpu_percent != null)
+      .sort((a, b) => b.cpu_percent! - a.cpu_percent!)[0];
   return (
     <article
       className={"panel host-card" + (s.online ? "" : " offline")}
@@ -78,9 +92,9 @@ export default function ServerCard({ server: s }: { server: ServerSummary }) {
             </h2>
             <div className="host-os">{s.hardware?.os_name || s.hostname}</div>
           </div>
-          <span className={"pill " + (s.online ? "good" : "bad")}>
+          <span className={"pill " + (stale ? "warn" : s.online ? "good" : "bad")}>
             <i />
-            {s.online ? "Online" : "Offline"}
+            {stale ? "Ukendt" : s.online ? "Online" : "Offline"}
           </span>
         </div>
         <div className="host-bars">
@@ -108,6 +122,13 @@ export default function ServerCard({ server: s }: { server: ServerSummary }) {
             }
           />
         </div>
+        {top && (
+          <div className="top-process">
+            <span>Højest CPU</span>
+            <strong title={top.name}>{top.name}</strong>
+            <span>{decimal(top.cpu_percent!)} %</span>
+          </div>
+        )}
       </Link>
       <div className="host-foot">
         <Link to={issues ? problemPath(s) : detailPath(s) + "#containers"} title="Vis containere">

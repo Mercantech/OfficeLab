@@ -713,6 +713,22 @@ a.event:hover {
 .wall-toolbar {
   gap: 10px;
 }
+.top-process {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-top: 16px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.top-process strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  font-weight: 550;
+  margin-right: auto;
+}
 .wall-toolbar time {
   margin-left: auto;
   font-size: 18px;
