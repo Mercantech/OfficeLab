@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ServerSummary } from "../api/client";
 import { formatBytes, serverLabel, formatUptime, hasDockerMetrics, isWindows, awaitingData } from "../utils/format";
+import { quantity, systemDisk, type Capacity, type Resource, type Summary } from "../utils/capacity";
 import { decimal, stamp } from "./Controls";
 import { isContainerIssue } from "./ContainerTable";
 import MachineArt from "./machines/MachineArt";
@@ -25,30 +26,43 @@ export function lineColor(id: string) {
 }
 export const detailPath = (s: ServerSummary) => "/servers/" + encodeURIComponent(s.id);
 export const problemPath = (s: ServerSummary) => detailPath(s) + "?filter=issues#containers";
-export const freeDisk = (s: ServerSummary) => s.latest?.disks.find((d) => d.mount === "/")?.available_bytes;
+export const freeDisk = (s: ServerSummary) => systemDisk(s)?.available_bytes;
+
+type Comparison = { capacity: Capacity; summary: Summary };
 
 function Usage({
+  resource,
+  comparison,
   label,
   value,
   info,
   icon: Icon,
 }: {
+  resource: Resource;
+  comparison?: Comparison;
   label: string;
   value?: number;
   info: string;
   icon: typeof Cpu;
 }) {
-  const high = value != null && value >= 90;
+  const reading = comparison?.capacity[resource];
+  const max = comparison?.summary[resource].max;
+  const percent = value == null ? "—" : decimal(value) + " %";
+  const free = reading ? quantity(resource, reading.free, true) : "—";
+  const width = comparison ? (reading && max ? reading.free / max * 100 : 0) : value ?? 0;
+  const high = value != null && value >= 90 && (!comparison || !!reading);
+  const detail = reading && value != null ? percent + " brugt" : "Ingen nye data";
   return (
-    <div className={"host-usage" + (high ? " high" : "")}>
+    <div className={"host-usage" + (high ? " high" : "")} data-resource={resource}
+      title={reading ? `${free} ledigt af ${quantity(resource, reading.total)} · ${percent} brugt` : undefined}>
       <span>
         <Icon />
         {label}
       </span>
-      <small>{info}</small>
-      <strong>{value == null ? "—" : decimal(value) + " %"}</strong>
+      <small>{comparison ? detail : info}</small>
+      <strong>{comparison ? free : percent}{reading && <span className="free-unit"> fri</span>}</strong>
       <div className="track">
-        <div style={{ width: Math.max(0, Math.min(value ?? 0, 100)) + "%" }} />
+        <div style={{ width: Math.max(0, Math.min(width, 100)) + "%" }} />
       </div>
     </div>
   );
@@ -58,10 +72,12 @@ export default function ServerCard({
   server: s,
   wall,
   stale,
+  comparison,
 }: {
   server: ServerSummary;
   wall?: boolean;
   stale?: boolean;
+  comparison?: Comparison;
 }) {
   const m = s.latest;
   const pending = awaitingData(s);
@@ -71,7 +87,7 @@ export default function ServerCard({
   const docker = hasDockerMetrics(s);
   const issues = s.containers.filter(isContainerIssue).length;
   const free = freeDisk(s);
-  const drive = m?.disks.find((d) => d.mount === "/")?.label;
+  const drive = systemDisk(s)?.label;
   const threads = s.hardware?.cpu_cores_logical;
   const top =
     wall &&
@@ -105,9 +121,11 @@ export default function ServerCard({
             <RadioTower size={24} />
             Afventer første måling
           </div>
-        ) : <div className="host-bars">
-          <Usage label="CPU" icon={Cpu} value={m?.cpu_percent} info={threads ? threads + " tråde" : "—"} />
+        ) : <div className="host-bars" aria-label={comparison ? "Ledig kapacitet" : "Forbrug"}>
+          <Usage resource="cpu" comparison={comparison} label="CPU" icon={Cpu} value={m?.cpu_percent} info={threads ? threads + " tråde" : "—"} />
           <Usage
+            resource="ram"
+            comparison={comparison}
             label="RAM"
             icon={MemoryStick}
             value={m?.ram_total_bytes ? m.ram_percent : undefined}
@@ -118,6 +136,8 @@ export default function ServerCard({
             }
           />
           <Usage
+            resource="disk"
+            comparison={comparison}
             label={drive || "Disk"}
             icon={HardDrive}
             value={m?.disk_total_bytes ? m.disk_percent : undefined}
